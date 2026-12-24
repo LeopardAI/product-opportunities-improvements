@@ -1,0 +1,24 @@
+// Builds index.html: the mock's own layout around the platform's real design-system components.
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO = '/Users/justinbernegger/Documents/code/leopard-platform';
+const esbuild = createRequire(REPO + '/package.json')('esbuild');
+const js = await esbuild.build({
+  entryPoints: [HERE + '/src/main.tsx'], bundle: true, write: false, format: 'iife', minify: true, jsx: 'automatic',
+  nodePaths: [REPO + '/node_modules'], define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.svg': 'dataurl' },
+  logLevel: 'warning',
+  // The shell's real chat panel, with the few things that need a backend swapped for stand-ins.
+  plugins: [{ name: 'chat-stubs', setup(build) {
+    build.onResolve({ filter: /^\.\/inline-/ }, (args) => (args.importer.includes('/apps/shell/components/chat/') ? { path: HERE + '/src/stubs/inline.tsx' } : undefined));
+    build.onResolve({ filter: /hooks\/use-(permissions|conversations)$/ }, () => ({ path: HERE + '/src/stubs/hooks.ts' }));
+  } }],
+});
+execFileSync(REPO + '/node_modules/.bin/tailwindcss', ['-c', HERE + '/tailwind.config.cjs', '-i', REPO + '/apps/shell/app/globals.css', '-o', HERE + '/.out.css', '--minify'], { cwd: REPO + '/apps/shell', stdio: 'inherit' });
+const css = readFileSync(HERE + '/.out.css', 'utf8') + readFileSync(HERE + '/src/overrides.css', 'utf8');
+const code = js.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
+writeFileSync(HERE + '/index.html', `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Record page prototype</title><style>${css}</style></head><body><div id="root" style="height:100%"></div><script>${code}</script></body></html>`);
+console.log('built index.html', Math.round((css.length + code.length) / 1024) + ' KB');

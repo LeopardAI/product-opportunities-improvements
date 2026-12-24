@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record page prototype</title>
+<style>
+  :root {
+    --primary: #8dc63f; --primary-on-surface: #527325; --primary-fg: #292929;
+    --sidebar: #292929; --sidebar-text: #ffffff;
+    --bg: #ffffff; --bg-2: #f1f2f4; --bg-muted: #e9ecef;
+    --text: #212529; --text-2: #535a65; --border: #d3d7de; --divider: #e5e7eb;
+    --danger: #c33737; --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg-2); }
+  a { color: var(--primary-on-surface); text-decoration: none; cursor: pointer; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; cursor: pointer; }
+  .app { display: flex; min-height: 100vh; }
+  .side { width: 208px; flex: none; background: var(--sidebar); color: var(--sidebar-text); padding: 16px 10px; }
+  .side h1 { font-size: 15px; margin: 4px 10px 18px; font-weight: 600; }
+  .side a { display: block; color: var(--sidebar-text); padding: 8px 10px; border-radius: 6px; opacity: .8; }
+  .side a:hover { text-decoration: none; background: rgba(255,255,255,.08); opacity: 1; }
+  .side a.on { background: rgba(255,255,255,.14); opacity: 1; font-weight: 600; }
+  .side .mocknote { margin: 24px 10px 0; font-size: 12px; opacity: .65; }
+  .main { flex: 1; min-width: 0; padding: 20px 24px 60px; }
+  .crumbs { font-size: 13px; color: var(--text-2); margin-bottom: 12px; }
+  .crumbs span.sep { margin: 0 6px; }
+  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .head h2 { margin: 0; font-size: 22px; font-weight: 600; }
+  .head .sub { color: var(--text-2); margin-top: 2px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 960px) { .cols { grid-template-columns: 1fr; } .side { width: 64px; } .side h1, .side .mocknote { display: none; } .side a { font-size: 11px; padding: 8px 4px; text-align: center; } }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--bg); border: 1px solid var(--divider); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .card > header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px; }
+  .card h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .card h3 .count { color: var(--text-2); font-weight: 400; margin-left: 6px; }
+  .card .body { padding: 0 16px 16px; }
+  .btn { border: 1px solid var(--border); background: var(--bg); border-radius: 6px; padding: 5px 12px; color: var(--text); }
+  .btn:hover { background: var(--bg-2); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); font-weight: 600; }
+  .btn.small { padding: 3px 9px; font-size: 13px; }
+  dl.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0; }
+  @media (max-width: 620px) { dl.fields { grid-template-columns: 1fr; } }
+  dl.fields dt { font-size: 12px; color: var(--text-2); margin-bottom: 2px; }
+  dl.fields dd { margin: 0; min-height: 21px; }
+  dl.fields input, dl.fields select { width: 100%; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+  .formbar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; font-weight: 500; color: var(--text-2); padding: 6px 8px; border-bottom: 1px solid var(--divider); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--bg-2); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .more { display: block; padding: 10px 8px 0; font-size: 13px; }
+  .empty { color: var(--text-2); padding: 8px 0 2px; }
+  .listcard tbody tr:hover { background: var(--bg-2); }
+  .note { border-bottom: 1px solid var(--bg-2); padding: 10px 0; }
+  .note:last-child { border-bottom: 0; }
+  .meta { font-size: 12px; color: var(--text-2); }
+  textarea { width: 100%; font: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 8px; min-height: 64px; resize: vertical; }
+  .act { display: flex; gap: 10px; padding: 8px 0; }
+  .act .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); margin-top: 7px; flex: none; }
+  .menu { position: relative; }
+  .menupop { position: absolute; right: 0; top: 36px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.12); min-width: 150px; padding: 4px; z-index: 5; }
+  .menupop button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 4px; }
+  .menupop button:hover { background: var(--bg-2); }
+  .menupop button.danger, .btn.danger { color: var(--danger); }
+  .btn.danger { border-color: var(--danger); background: var(--danger); color: #fff; font-weight: 600; }
+  dialog { border: 0; border-radius: 10px; padding: 20px; max-width: 420px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog h3 { margin: 0 0 8px; font-size: 16px; }
+  dialog p { margin: 0; color: var(--text-2); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--sidebar); color: #fff; padding: 8px 16px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side">
+    <h1>Platform mock</h1>
+    <a data-nav="opportunities" href="#/opportunities">Opportunities</a>
+    <a data-nav="policies" href="#/policies">Policies</a>
+    <a data-nav="people" href="#/people">People</a>
+    <div class="mocknote">Design prototype. Made-up data, nothing is saved.</div>
+  </nav>
+  <main class="main" id="main"></main>
+</div>
+<dialog id="confirm"><h3></h3><p></p><div class="formbar"><button class="btn" data-close>Cancel</button><button class="btn danger" data-confirm-delete>Delete</button></div></dialog>
+<div id="toast"></div>
+<script>
+// ---------- made-up data ----------
+const STAGES = ['Qualified', 'Gathering Records', 'Pricing', 'Offer', 'Closing Package', 'Funded', 'Declined'];
+const SOURCES = ['DTC', 'Direct', 'Hierarchy', 'Referral Agreement', 'Lead Gen', 'Direct Submission'];
+const TYPES = ['LS', 'ECV', 'LifeGain', 'LifeSpan', 'PFP', 'SLS', 'SWAPP', 'VAR'];
+const BRANDS = ['Coventry Direct', 'Coventry First'];
+const ME = 'Justin Bernegger';
+const EMPTY = '—';
+
+const people = [
+  { id: 'PR-1', name: 'Eleanor Whitfield', dob: '1941-03-12', state: 'FL', email: 'ewhitfield@example.com', phone: '(561) 555-0142' },
+  { id: 'PR-2', name: 'Harold Whitfield', dob: '1938-11-02', state: 'FL', email: '', phone: '(561) 555-0142' },
+  { id: 'PR-3', name: 'Marcus Delgado', dob: '1979-06-21', state: 'NY', email: 'mdelgado@example.com', phone: '(212) 555-0177' },
+  { id: 'PR-4', name: 'Ruth Abernathy', dob: '1944-08-30', state: 'AZ', email: 'ruth.a@example.com', phone: '' },
+  { id: 'PR-5', name: 'Dana Okafor', dob: '1985-01-15', state: 'PA', email: 'dokafor@example.com', phone: '(215) 555-0110' },
+  { id: 'PR-6', name: 'Samuel Brandt', dob: '1936-05-05', state: 'TX', email: '', phone: '' },
+  { id: 'PR-7', name: 'Priya Raman', dob: '1982-09-09', state: 'NJ', email: 'praman@example.com', phone: '(201) 555-0193' },
+];
+const policies = [
+  { id: 'PL-1', number: 'LN-4471802', carrier: 'Lincoln National', product: 'Universal Life', status: 'In force', issued: '2004-02-17', face: 2500000,
+    roles: [['PR-1', 'Insured'], ['PR-2', 'Insured'], ['PR-1', 'Owner'], ['PR-3', 'Beneficiary']], files: [['Policy contract.pdf', 'Policy document', '2026-11-20'], ['In-force illustration.pdf', 'Illustration', '2026-12-01']] },
+  { id: 'PL-2', number: 'JH-0093317', carrier: 'John Hancock', product: 'Whole Life', status: 'In force', issued: '1998-09-03', face: 750000,
+    roles: [['PR-1', 'Insured'], ['PR-1', 'Owner']], files: [] },
+  { id: 'PL-3', number: 'PR-8820145', carrier: 'Protective', product: 'Universal Life', status: 'In force', issued: '2009-06-11', face: 1000000,
+    roles: [['PR-4', 'Insured'], ['PR-4', 'Owner']], files: [['Annual statement 2026.pdf', 'Policy document', '2026-10-02']] },
+  { id: 'PL-4', number: '', carrier: 'Transamerica', product: 'Term', status: 'Unverified', issued: '', face: 500000,
+    roles: [['PR-6', 'Insured']], files: [] },
+];
+const opps = [
+  { id: 'O-1042', stage: 'Pricing', source: 'Referral Agreement', type: 'LS', brand: 'Coventry Direct', submitted: '2026-11-18', rush: 'Yes', redacted: 'No',
+    policyIds: ['PL-1', 'PL-2'], contacts: [['PR-7', 'Agent'], ['PR-3', 'Primary contact'], ['PR-5', 'Contact']],
+    files: [['Authorization - Whitfield.pdf', 'Authorization', '2026-11-18'], ['Application.pdf', 'Application', '2026-11-18'], ['LE report - 21st.pdf', 'LE report', '2026-12-03'],
+            ['In-force illustration.pdf', 'Illustration', '2026-12-01'], ['Policy contract.pdf', 'Policy document', '2026-11-20'], ['Statement Q3.pdf', 'Policy document', '2026-11-22'], ['Agent notes.docx', 'Other', '2026-12-05']] },
+  { id: 'O-1043', stage: 'Qualified', source: 'DTC', type: 'ECV', brand: 'Coventry Direct', submitted: '2026-12-09', rush: 'No', redacted: 'No',
+    policyIds: ['PL-3'], contacts: [['PR-4', 'Primary contact']], files: [] },
+  { id: 'O-1044', stage: 'Gathering Records', source: 'Hierarchy', type: 'LS', brand: 'Coventry First', submitted: '2026-12-12', rush: 'No', redacted: 'No',
+    policyIds: [], contacts: [], files: [] },
+  { id: 'O-1039', stage: 'Declined', source: 'Lead Gen', type: 'LS', brand: 'Coventry Direct', submitted: '2026-10-30', rush: 'No', redacted: 'Yes',
+    policyIds: ['PL-4'], contacts: [['PR-5', 'Primary contact']], files: [['Application.pdf', 'Application', '2026-10-30']] },
+];
+// notes and activity per record, keyed by record id
+const notes = { 'O-1042': [{ who: 'Dana Okafor', when: '2026-12-05T15:12:00', text: 'Agent confirmed both insureds will sign the updated HIPAA form this week.' }] };
+const activity = {
+  'O-1042': [
+    { who: 'Dana Okafor', when: '2026-12-03T10:40:00', text: 'Uploaded LE report - 21st.pdf' },
+    { who: 'Dana Okafor', when: '2026-12-02T09:05:00', text: 'Changed Stage from Gathering Records to Pricing' },
+    { who: 'Marcus Delgado', when: '2026-11-18T14:22:00', text: 'Created the opportunity' },
+  ],
+};
+
+// ---------- helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const val = (v) => (v === '' || v == null ? EMPTY : esc(v));
+const money = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const date = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : EMPTY);
+const stamp = (d) => new Date(d).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const person = (id) => people.find((p) => p.id === id);
+const policy = (id) => policies.find((p) => p.id === id);
+const plink = (id) => `<a href="#/people/${id}">${esc(person(id).name)}</a>`;
+const pollink = (p) => `<a href="#/policies/${p.id}">${p.number ? esc(p.number) : 'No policy number'}</a>`;
+const insuredsOf = (pol) => pol.roles.filter((r) => r[1] === 'Insured').map((r) => r[0]);
+const oppInsureds = (o) => [...new Set(o.policyIds.flatMap((id) => insuredsOf(policy(id))))];
+const oppTitle = (o) => { const n = oppInsureds(o).map((id) => person(id).name); return n.length ? n.join(' and ') : 'No insured yet'; };
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); }
+const notYet = () => toast('Not part of this mock yet');
+function log(id, text) { (activity[id] = activity[id] || []).unshift({ who: ME, when: new Date().toISOString(), text }); }
+
+// ---------- building blocks ----------
+const expanded = {}; // card key -> showing all rows
+function tableCard(key, title, cols, rows, action, emptyText) {
+  const all = expanded[key] || rows.length <= 5;
+  const shown = all ? rows : rows.slice(0, 5);
+  const head = cols.map((c) => `<th class="${c.num ? 'num' : ''}">${c.label}</th>`).join('');
+  const body = shown.map((r) => '<tr>' + r.map((cell, i) => `<td class="${cols[i].num ? 'num' : ''}">${cell}</td>`).join('') + '</tr>').join('');
+  return `<section class="card"><header><h3>${title}<span class="count">${rows.length}</span></h3>${action ? `<button class="btn small" data-notyet>${action}</button>` : ''}</header>
+    <div class="body">${rows.length ? `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : `<div class="empty">${emptyText}</div>`}
+    ${rows.length > 5 ? `<a class="more" data-expand="${key}">${all ? 'Show fewer' : `Show all ${rows.length}`}</a>` : ''}</div></section>`;
+}
+let editing = null; // record id whose Details card is in edit mode
+function fieldsCard(rec, fields) {
+  const isEdit = editing === rec.id;
+  const items = fields.map((f) => {
+    const v = rec[f.key];
+    let dd = f.type === 'date' ? date(v) : val(v);
+    if (isEdit && !f.readonly) {
+      dd = f.options
+        ? `<select name="${f.key}">${f.options.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : `<input name="${f.key}" type="${f.type === 'date' ? 'date' : 'text'}" value="${esc(v || '')}">`;
+    }
+    return `<div><dt>${f.label}</dt><dd>${dd}</dd></div>`;
+  }).join('');
+  return `<section class="card"><header><h3>Details</h3>${isEdit ? '' : '<button class="btn small" data-edit>Edit</button>'}</header>
+    <div class="body"><form id="details"><dl class="fields">${items}</dl>
+    ${isEdit ? '<div class="formbar"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Save</button></div>' : ''}</form></div></section>`;
+}
+function sideColumn(id) {
+  const n = notes[id] || [], a = activity[id] || [];
+  return `<section class="card"><header><h3>Notes<span class="count">${n.length}</span></h3></header><div class="body">
+      <form id="noteform"><textarea name="text" placeholder="Write a note"></textarea><div class="formbar" style="margin-top:8px"><button class="btn primary small">Add note</button></div></form>
+      ${n.map((x) => `<div class="note"><div>${esc(x.text)}</div><div class="meta">${esc(x.who)} · ${stamp(x.when)}</div></div>`).join('') || '<div class="empty">No notes yet.</div>'}
+    </div></section>
+    <section class="card"><header><h3>Activity</h3></header><div class="body">
+      ${a.map((x) => `<div class="act"><span class="dot"></span><div><div>${esc(x.text)}</div><div class="meta">${esc(x.who)} · ${stamp(x.when)}</div></div></div>`).join('') || '<div class="empty">No activity yet.</div>'}
+    </div></section>`;
+}
+function recordPage({ crumb, listHref, title, sub, rec, fields, cards }) {
+  return `<div class="crumbs"><a href="${listHref}">${crumb}</a><span class="sep">/</span>${esc(title)}</div>
+    <div class="head"><div><h2>${esc(title)}</h2><div class="sub">${esc(sub)}</div></div><div class="menu"><button class="btn" data-menu aria-label="Actions" title="Actions">&#8943;</button><div class="menupop" id="menupop" hidden><button class="danger" data-delete>Delete</button></div></div></div>
+    <div class="cols"><div class="stack">${fieldsCard(rec, fields)}${cards.join('')}</div><div class="stack">${sideColumn(rec.id)}</div></div>`;
+}
+const fileCols = [{ label: 'File' }, { label: 'Type' }, { label: 'Uploaded' }];
+const fileRows = (files) => files.map((f) => [`<a data-notyet>${esc(f[0])}</a>`, esc(f[1]), date(f[2])]);
+const oppRowsFor = (list) => list.map((o) => [`<a href="#/opportunities/${o.id}">${o.id}</a>`, esc(oppTitle(o)), esc(o.stage), date(o.submitted)]);
+const oppCols = [{ label: 'Opportunity' }, { label: 'Insured' }, { label: 'Stage' }, { label: 'Submitted' }];
+
+// ---------- record pages ----------
+const OPP_FIELDS = [
+  { key: 'stage', label: 'Stage', options: STAGES }, { key: 'source', label: 'Source', options: SOURCES },
+  { key: 'type', label: 'Transaction type', options: TYPES }, { key: 'brand', label: 'Brand', options: BRANDS },
+  { key: 'submitted', label: 'Submitted', type: 'date' }, { key: 'rush', label: 'Rush', options: ['No', 'Yes'] },
+  { key: 'redacted', label: 'Redacted', options: ['No', 'Yes'] },
+];
+const POLICY_FIELDS = [
+  { key: 'number', label: 'Policy number' }, { key: 'carrier', label: 'Carrier' }, { key: 'product', label: 'Product' },
+  { key: 'status', label: 'Status', options: ['In force', 'Unverified', 'Lapsed'] }, { key: 'issued', label: 'Issue date', type: 'date' },
+  { key: 'faceText', label: 'Face amount', readonly: true },
+];
+const PERSON_FIELDS = [
+  { key: 'name', label: 'Name' }, { key: 'dob', label: 'Date of birth', type: 'date' }, { key: 'state', label: 'State' },
+  { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' },
+];
+// Everyone connected to the deal, one row per person: policy roles (changed on the policy) plus people added on the opportunity.
+function oppPeople(o, pols) {
+  const rows = new Map();
+  const add = (id, role, via) => {
+    const r = rows.get(id) || { id, roles: [], via: [] };
+    if (!r.roles.includes(role)) r.roles.push(role);
+    if (!r.via.includes(via)) r.via.push(via);
+    rows.set(id, r);
+  };
+  pols.forEach((p) => p.roles.forEach(([id, role]) => add(id, role, pollink(p))));
+  o.contacts.forEach(([id, role]) => add(id, role, 'This opportunity'));
+  return [...rows.values()];
+}
+function oppRecord(o) {
+  const pols = o.policyIds.map(policy);
+  return recordPage({ crumb: 'Opportunities', listHref: '#/opportunities', title: oppTitle(o), sub: 'Opportunity ' + o.id, rec: o, fields: OPP_FIELDS, cards: [
+    tableCard(o.id + ':pol', 'Policies', [{ label: 'Policy' }, { label: 'Carrier' }, { label: 'Insured' }, { label: 'Face amount', num: true }],
+      pols.map((p) => [pollink(p), esc(p.carrier), insuredsOf(p).map(plink).join(', ') || EMPTY, money(p.face)]), 'Link policy', 'No policies linked yet.'),
+    tableCard(o.id + ':ppl', 'People', [{ label: 'Name' }, { label: 'Role' }, { label: 'Linked through' }, { label: 'Phone' }],
+      oppPeople(o, pols).map((r) => [plink(r.id), r.roles.join(', '), r.via.join(', '), val(person(r.id).phone)]), 'Add person', 'No people added yet.'),
+    tableCard(o.id + ':files', 'Files', fileCols, fileRows(o.files), 'Upload', 'No files yet.'),
+  ] });
+}
+function policyRecord(p) {
+  p.faceText = money(p.face);
+  return recordPage({ crumb: 'Policies', listHref: '#/policies', title: p.number || 'No policy number', sub: p.carrier, rec: p, fields: POLICY_FIELDS, cards: [
+    tableCard(p.id + ':ppl', 'People', [{ label: 'Name' }, { label: 'Role' }, { label: 'State' }], p.roles.map(([id, role]) => [plink(id), role, val(person(id).state)]), 'Add person', 'No people added yet.'),
+    tableCard(p.id + ':opp', 'Opportunities', oppCols, oppRowsFor(opps.filter((o) => live(o) && o.policyIds.includes(p.id))), null, 'Not part of any opportunity.'),
+    tableCard(p.id + ':files', 'Files', fileCols, fileRows(p.files), 'Upload', 'No files yet.'),
+  ] });
+}
+function personRecord(p) {
+  const myPols = policies.filter((pol) => pol.roles.some((r) => r[0] === p.id));
+  const myOpps = opps.filter(live).filter((o) => o.contacts.some((c) => c[0] === p.id) || oppInsureds(o).includes(p.id));
+  return recordPage({ crumb: 'People', listHref: '#/people', title: p.name, sub: 'Person ' + p.id, rec: p, fields: PERSON_FIELDS, cards: [
+    tableCard(p.id + ':pol', 'Policies', [{ label: 'Policy' }, { label: 'Carrier' }, { label: 'Role' }, { label: 'Face amount', num: true }],
+      myPols.map((pol) => [pollink(pol), esc(pol.carrier), pol.roles.filter((r) => r[0] === p.id).map((r) => r[1]).join(', '), money(pol.face)]), null, 'Not on any policy.'),
+    tableCard(p.id + ':opp', 'Opportunities', oppCols, oppRowsFor(myOpps), null, 'Not part of any opportunity.'),
+  ] });
+}
+
+// ---------- list pages (as built today, not yet redesigned) ----------
+function listPage(title, cols, rows) {
+  const head = cols.map((c) => `<th class="${c.num ? 'num' : ''}">${c.label}</th>`).join('');
+  const body = rows.map((r) => '<tr>' + r.map((cell, i) => `<td class="${cols[i].num ? 'num' : ''}">${cell}</td>`).join('') + '</tr>').join('');
+  return `<div class="head"><div><h2>${title}</h2><div class="sub">List pages are not redesigned yet.</div></div></div>
+    <section class="card listcard"><div class="body" style="padding-top:10px"><div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div></div></section>`;
+}
+const lists = {
+  opportunities: () => listPage('Opportunities', [...oppCols, { label: 'Source' }, { label: 'Policies', num: true }],
+    opps.filter(live).map((o) => [...oppRowsFor([o])[0], esc(o.source), o.policyIds.length])),
+  policies: () => listPage('Policies', [{ label: 'Policy' }, { label: 'Carrier' }, { label: 'Insured' }, { label: 'Status' }, { label: 'Face amount', num: true }],
+    policies.filter(live).map((p) => [pollink(p), esc(p.carrier), insuredsOf(p).map(plink).join(', ') || EMPTY, esc(p.status), money(p.face)])),
+  people: () => listPage('People', [{ label: 'Name' }, { label: 'Date of birth' }, { label: 'State' }, { label: 'Email' }],
+    people.filter(live).map((p) => [plink(p.id), date(p.dob), val(p.state), val(p.email)])),
+};
+const live = (r) => !r.deleted;
+const NOUN = { opportunities: 'opportunity', policies: 'policy', people: 'person' };
+const labelOf = (app, r) => (app === 'opportunities' ? r.id : app === 'policies' ? r.number || '(no policy number)' : r.name);
+const records = { opportunities: [opps, oppRecord, OPP_FIELDS], policies: [policies, policyRecord, POLICY_FIELDS], people: [people, personRecord, PERSON_FIELDS] };
+
+// ---------- routing and events ----------
+function current() { const [, app = 'opportunities', id] = location.hash.split('/'); return { app: records[app] ? app : 'opportunities', id }; }
+function render() {
+  const { app, id } = current();
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === app));
+  const [rows, page] = records[app];
+  const rec = id && rows.find((r) => r.id === id && live(r));
+  $('#main').innerHTML = rec ? page(rec) : lists[app]();
+}
+window.addEventListener('hashchange', () => { editing = null; render(); window.scrollTo(0, 0); });
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  const pop = $('#menupop');
+  if (t.closest('[data-menu]')) { pop.hidden = !pop.hidden; return; }
+  if (pop && !pop.hidden) pop.hidden = true;
+  if (t.closest('[data-delete]')) {
+    const { app, id } = current(); const rec = records[app][0].find((r) => r.id === id); const d = $('#confirm');
+    $('h3', d).textContent = `Delete ${NOUN[app]} ${labelOf(app, rec)}?`;
+    $('p', d).textContent = 'It will be removed from lists and from the records it is linked to. Those other records are not changed.';
+    return d.showModal();
+  }
+  if (t.closest('[data-close]')) return $('#confirm').close();
+  if (t.closest('[data-confirm-delete]')) {
+    const { app, id } = current(); const rec = records[app][0].find((r) => r.id === id);
+    rec.deleted = true; $('#confirm').close(); location.hash = '#/' + app; return toast(`Deleted ${NOUN[app]} ${labelOf(app, rec)}`);
+  }
+  if (t.closest('[data-notyet]')) return notYet();
+  if (t.closest('[data-expand]')) { const k = t.closest('[data-expand]').dataset.expand; expanded[k] = !expanded[k]; return render(); }
+  if (t.closest('[data-edit]')) { editing = current().id; return render(); }
+  if (t.closest('[data-cancel]')) { editing = null; return render(); }
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const { app, id } = current();
+  const [rows, , fields] = records[app];
+  const rec = rows.find((r) => r.id === id);
+  const data = new FormData(e.target);
+  if (e.target.id === 'noteform') {
+    const text = data.get('text').trim();
+    if (!text) return;
+    (notes[id] = notes[id] || []).unshift({ who: ME, when: new Date().toISOString(), text });
+    log(id, 'Added a note');
+  } else {
+    fields.filter((f) => !f.readonly).forEach((f) => {
+      const next = data.get(f.key);
+      if (next !== (rec[f.key] || '')) {
+        const show = (v) => (f.type === 'date' ? date(v) : v || 'empty');
+        log(id, `Changed ${f.label} from ${show(rec[f.key])} to ${show(next)}`);
+        rec[f.key] = next;
+      }
+    });
+    editing = null;
+  }
+  render();
+});
+render();
+</script>
+</body>
+</html>

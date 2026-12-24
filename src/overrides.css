@@ -1,0 +1,67 @@
+/* Changes the mock makes to shared components so they fit the two-column record page.
+   Each rule here is a change to ticket against the design system; see CHANGES.md. */
+
+/* C3 DataTable inside a card: no frame of its own (the card is the frame), tighter rows. */
+.rp-card div.rounded-lg.border.border-gray-200:has(table) { border: 0; border-radius: 0; }
+.rp-card td { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+.rp-card th { height: 2rem; }
+
+/* C4 Note composer: one line until it is clicked into; the toolbar shows while writing. */
+.rp-notes .ProseMirror { min-height: 2.25rem; }
+.rp-notes .rp-compose:not(:focus-within) .flex.flex-wrap.border-b { display: none; }
+.rp-notes .rp-compose:focus-within .ProseMirror { min-height: 4.5rem; }
+.rp-notes .rp-compose:not(:focus-within) .justify-end { display: none; }
+
+/* C5 Note bubble: less padding. */
+.rp-notes .rounded-lg.border.p-3 { padding: 0.5rem 0.75rem; }
+
+/* C6 Activity timeline: less space between entries. */
+.rp-activity .pb-6 { padding-bottom: 0.625rem; }
+
+/* C7 Empty state inside a card: a plain line, not a dashed box. */
+.rp-card .border-dashed { border: 0; padding: 0.25rem 0; align-items: flex-start; text-align: left; }
+.rp-card .border-dashed p { font-weight: 400; color: #6b7280; }
+
+/* L11 The two columns follow the space the page has, not the window: side by side from 900px of
+   page width, one column below that (the assistant panel open, or a small window). */
+.rp-page { container-type: inline-size; }
+.rp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+@container (min-width: 900px) { .rp-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+
+/* C17 Every table in a card: rows stay one line. When the columns do not fit, the table keeps its width
+   and pans sideways, with the first column (the name) held at the left and the row's actions held at
+   the right, over the columns passing beneath them. */
+.rp-card td, .rp-card th { white-space: nowrap; }
+.rp-card td:first-child, .rp-card th:first-child { position: sticky; left: 0; z-index: 1; }
+.rp-card td:first-child { background: #fff; box-shadow: 8px 0 8px -8px rgb(0 0 0 / 0.10); }
+.rp-card th:first-child { background: #f1f2f4; }
+.rp-float td:last-child, .rp-float th:last-child { position: sticky; right: 0; z-index: 1; }
+.rp-float td:last-child { background: #fff; box-shadow: -8px 0 8px -8px rgb(0 0 0 / 0.12); }
+.rp-float th:last-child { background: #f1f2f4; }
+.rp-card tr:hover td:first-child, .rp-float tr:hover td:last-child { background: #f9fafb; }
+
+/* C19 List tables follow the record-page rule: a line a row, panning sideways when the columns do not fit,
+   with the first column held at the left. */
+.rp-list td, .rp-list th { white-space: nowrap; }
+.rp-list td:first-child, .rp-list th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-primary); }
+.rp-list tr:hover td:first-child { background: inherit; }
+
+/* C21 One form style inside a dialog. Every label is the small grey one the record cards use, and every
+   text box and dropdown is 32px tall, whichever component drew it. */
+.rp-label, .rp-form label.text-sm.font-medium, .rp-form span.text-sm.font-medium.text-gray-700 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: #6b7280; }
+/* Only the boxes that draw their own border: the date picker's box is a wrapper around a bare input. */
+.rp-form input[class*='border-'], .rp-form button[role='combobox'] { height: 2rem; padding-left: 0.5rem; padding-right: 0.5rem; font-size: 0.875rem; }
+
+/* C23 Date picker: its text box could not shrink, so in a narrow column it pushed the calendar icon out
+   through the edge of the box. It now gives way. */
+[data-testid='date-picker-input'] { min-width: 0; width: 100%; }
+
+/* C24 Drop zone in a dialog: one line tall, not a large panel. */
+.rp-drop > button { flex-direction: row; justify-content: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-style: dashed; }
+
+/* The link-existing search keeps room for its magnifier, over the dialog's uniform padding. */
+.rp-form input.rp-search { padding-left: 2rem; }
+
+/* C25 A table whose rows fall into groups (a person's phones, emails and faxes): a heavier rule above the
+   first row of each group after the first, so the groups read as separate. */
+.rp-grouped tbody tr[data-testid='group-start']:not(:first-child) td { border-top: 2px solid #d1d5db; }
