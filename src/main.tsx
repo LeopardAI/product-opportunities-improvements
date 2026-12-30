@@ -39,7 +39,7 @@ type FileRow = { name: string; kind: string; uploaded: string; to?: ReactNode };
 type Policy = { id: string; number: string; carrier: string; product: string; status: string; issued: string; face: number; roles: [string, string][]; files: FileRow[]; deleted?: boolean;
   // The rest of what the Policies app shows on a policy today, filled in below.
   name?: string; formNumber?: string; premium?: number; policyType?: string; recordStatus?: string; created?: string; updated?: string;
-  deathBenefit?: number; issueState?: string; premiumMode?: string; cashValue?: number; loanBalance?: number; survivorship?: boolean; convertible?: boolean; riders?: string[] };
+  deathBenefit?: number; issueState?: string; premiumMode?: string; cashValue?: number; loanBalance?: number; survivorship?: boolean; convertible?: boolean; conversionEnd?: string; riders?: string[] };
 type Opp = { id: string; stage: string; source: string; type: string; brand: string; submitted: string; rush: boolean; redacted: boolean; policyIds: string[]; contacts: [string, string][]; orgs?: [string, string][]; files: FileRow[]; deleted?: boolean; created?: string; updated?: string };
 const f = (name: string, kind: string, uploaded: string): FileRow => ({ name, kind, uploaded });
 
@@ -97,6 +97,8 @@ const opps: Opp[] = [
     opps.push({ id: `O-${1045 + i}`, stage: STAGES[i % 7][1], source: SOURCES[i % 6], type: TYPES[i % 3 ? 0 : 1], brand: BRANDS[i % 2], submitted: `${two(9 + (i % 4))}/${two(1 + (i * 5) % 28)}/2026`, rush: i % 9 === 0, redacted: false, policyIds: [`PL-${5 + i}`], contacts: i % 2 ? [[who.id, 'Primary contact']] : [], files: [] });
   }
   policies.slice(4).forEach((x, n) => fill(x, n + 4));
+  // A few term policies can still be converted, so the Conversion badge (P10) has something to show.
+  ([['PL-7', '01/31/2027'], ['PL-11', '03/15/2027'], ['PL-15', '06/30/2027']] as const).forEach(([id, conversionEnd]) => Object.assign(policies.find((x) => x.id === id)!, { convertible: true, conversionEnd }));
 }
 let contactIds = 0;
 const cid = () => `c${++contactIds}`;
@@ -173,6 +175,25 @@ const RecordLink = ({ href, children }: { href: string; children: ReactNode }) =
 const OrgLink = ({ id }: { id: string }) => <RecordLink href={`#/organizations/${id}`}>{org(id).name}</RecordLink>;
 const PersonLink = ({ id }: { id: string }) => <RecordLink href={`#/people/${id}`}>{person(id).name}</RecordLink>;
 const PolicyLink = ({ p }: { p: Policy }) => <RecordLink href={`#/policies/${p.id}`}>{p.number || 'No policy number'}</RecordLink>;
+// C27 The platform's Badge with the look proposed for it, Figma Make's. The colours are in overrides.css: outline (this), warning and info.
+const MAKE_BADGE = 'rp-badge border px-2';
+/** P10 What needs attention on a policy, beside its number: a status other than in force, and a conversion deadline still to come. */
+function PolicyTags({ p }: { p: Policy }) {
+  const badges = useReview().p10 === 'on';
+  const status = p.status && p.status !== 'In force' ? p.status : '';
+  if (!badges) return status ? <span className="text-gray-500">{status}</span> : null;
+  const converts = p.conversionEnd && new Date(p.conversionEnd).getTime() + 864e5 > Date.now() ? p.conversionEnd : '';
+  return (
+    <>
+      {status ? <Badge className={`${MAKE_BADGE} rp-badge-warning`}>{status}</Badge> : null}
+      {converts ? <Tooltip label={`Term conversion deadline: ${converts}`}><span className="inline-flex cursor-default"><Badge className={`${MAKE_BADGE} rp-badge-info`}>Conversion<span className="sr-only"> deadline {converts}</span></Badge></span></Tooltip> : null}
+    </>
+  );
+}
+/** P10 The roles someone has on a record: a neutral outlined badge each, so colour is left for what needs attention. */
+const Roles = ({ roles }: { roles: string[] }) => (useReview().p10 === 'on'
+  ? <span className="inline-flex items-center gap-1">{roles.map((x) => <Badge key={x} className={MAKE_BADGE}>{x}</Badge>)}</span>
+  : <>{roles.join(', ')}</>);
 const NOT_YET = 'Not part of this mock yet';
 
 // ---------- shared parts of a record page ----------
@@ -1367,7 +1388,11 @@ function OppSummary({ o }: { o: Opp }) {
   );
 }
 
+/** P9 The opportunities the person has opened, whose rows are no longer bold on the list. A few start as opened, so the
+ *  list shows both; opening one adds it until the page is reloaded. The app would keep this for each person. */
+const OPENED = new Set(['O-1043', 'O-1039', 'O-1046', 'O-1047', 'O-1050']);
 function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
+  useEffect(() => { if (!creating) OPENED.add(o.id); }, [o.id, creating]);
   const lead = oppInsureds(o)[0];
   const heading = useReview().p6 === 'on' ? {
     initials: lead ? initialsOf(person(lead).name) : '',
@@ -1385,6 +1410,7 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
   // P2a The linked policy open in the side panel. Not while the opportunity is being created: a policy added
   // to a draft is still being filled in, and "Open full policy record" would leave the draft, so the dialog stays there.
   const panels = useReview().p2 === 'a' && !creating;
+  const tagged = useReview().p10 === 'on';
   const [peek, setPeek] = useState<string | null>(null);
   // Closing gives the keyboard back to the link it was opened from, found again since the table redraws its cells.
   const closePeek = () => { const id = peek; flushSync(() => setPeek(null)); document.querySelector<HTMLElement>(`main a[data-peek="${id}"]`)?.focus(); };
@@ -1411,10 +1437,10 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
       <SectionCard<Policy> title="Policies" count={plural(pols.length, 'policy', 'policies')} action={{ label: 'Add policy', icon: CirclePlus, onClick: () => setPolicyForm({ p: null }) }} rows={pols} empty="No policies on this opportunity yet."
         columns={[
           { id: 'carrier', header: 'Carrier', cell: ({ row }) => row.original.carrier || DASH },
-          { id: 'number', header: 'Policy #', cell: ({ row }) => (panels ? (
+          { id: 'number', header: 'Policy #', cell: ({ row }) => <span className="inline-flex items-center gap-1.5">{panels ? (
             // Still a link to the policy's page, so opening it in a new tab works as it does anywhere else.
             <a href={`#/policies/${row.original.id}`} className={LINK} data-peek={row.original.id} aria-haspopup="dialog" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setPeek(row.original.id); }}>{row.original.number || 'No policy number'}</a>
-          ) : <PolicyLink p={row.original} />) }, face,
+          ) : <PolicyLink p={row.original} />}{tagged ? <PolicyTags p={row.original} /> : null}</span> }, face,
           { id: 'insured', header: 'Insured', cell: ({ row }) => insuredNames(insuredsOf(row.original)) || DASH },
           { id: 'actions', header: '', cell: ({ row }) => rowActions('policy', 'opportunity', true, () => setPolicyForm({ p: row.original }), () => remove({
             title: `Remove policy ${row.original.number || row.original.carrier || 'with no number'} from this opportunity?`,
@@ -1425,7 +1451,7 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
       <SectionCard<OppPerson> title="People" count={plural(oppPeople(o).length, 'person', 'people')} action={{ label: 'Add person', icon: CirclePlus, onClick: () => setPersonForm({ who: null }) }} rows={oppPeople(o)} empty="No one is connected to this opportunity yet."
         columns={[
           { id: 'name', header: 'Name', cell: ({ row }) => <PersonLink id={row.original.id} /> },
-          { id: 'role', header: 'Role', cell: ({ row }) => row.original.roles.join(', ') },
+          { id: 'role', header: 'Role', cell: ({ row }) => <Roles roles={row.original.roles} /> },
           { id: 'via', header: 'Linked through', cell: ({ row }) => <span>{row.original.via}</span> },
           { id: 'phone', header: 'Phone', cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{phoneOf(person(row.original.id)) || DASH}</span> },
           // Someone who is here only through a policy is taken off on that policy, so they have no unlink.
@@ -1440,7 +1466,7 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
         columns={[
           { id: 'name', header: 'Name', cell: ({ row }) => <OrgLink id={row.original[0]} /> },
           { id: 'kind', header: 'Kind', cell: ({ row }) => org(row.original[0]).kind },
-          { id: 'role', header: 'Role', cell: ({ row }) => row.original[1] },
+          { id: 'role', header: 'Role', cell: ({ row }) => <Roles roles={[row.original[1]].filter(Boolean)} /> },
           { id: 'phone', header: 'Phone', cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{phoneOf(org(row.original[0]) as never) || DASH}</span> },
           { id: 'actions', header: '', cell: ({ row }) => rowActions('organization', 'opportunity', true, () => setOrgForm({ g: org(row.original[0]) }), () => remove({
             title: `Remove ${org(row.original[0]).name} from this opportunity?`, text: 'The organization is not deleted.',
@@ -1779,8 +1805,8 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
           </Tooltip>
         </div>
       )}
-      <div {...held} data-list={app} className={`rp-list ${selecting ? 'rp-pick' : ''} ${menus ? 'rp-menu' : ''}`}>
-        <DataTable<T> framed sortIndicator="directional" data={onPage} sorting={{ state: sorting, onChange: (s) => { setSorting(s); setPage(0); } }}
+      <div {...held} className={`rp-list ${selecting ? 'rp-pick' : ''} ${menus ? 'rp-menu' : ''}`}>
+        <DataTable<T> framed getRowTestId={app === 'opportunities' ? (r) => (OPENED.has(r.id) ? 'opp-opened' : 'opp-unopened') : undefined} sortIndicator="directional" data={onPage} sorting={{ state: sorting, onChange: (s) => { setSorting(s); setPage(0); } }}
           columns={tableColumns}
           pagination={{ pageSize: PAGE_SIZE, itemLabel: { singular: noun, plural: nouns }, controlled: { pageIndex: at, totalRows: sorted.length, onPageChange: setPage } }} />
       </div>
@@ -1799,7 +1825,7 @@ const policyNumbers = (o: Opp) => o.policyIds.map((id) => policy(id).number || '
 /**
  * P4 An opportunity's policies on its list row: the first one's number, then "+1 more" when there are others, which
  * opens a short list of them all. A number leads where the review's P2 choice says: the side panel over the list (P2a),
- * otherwise the policy's page. The in-force status is named only when it is something other than in force.
+ * otherwise the policy's page. Its tags follow it (P10).
  */
 function PoliciesCell({ o }: { o: Opp }) {
   const panels = useReview().p2 === 'a';
@@ -1810,7 +1836,6 @@ function PoliciesCell({ o }: { o: Opp }) {
   const pols = o.policyIds.map(policy);
   if (!pols.length) return <>{DASH}</>;
   const about = (p: Policy) => [p.carrier, p.product, money(p.face)].filter(Boolean).join(' · ');
-  const status = (p: Policy) => (p.status && p.status !== 'In force' ? <span className="text-gray-500">{p.status}</span> : null);
   const link = (p: Policy, from: 'first' | 'more') => (
     // Still a link to the policy's page, so opening it in a new tab works as it does anywhere else.
     <a href={`#/policies/${p.id}`} className={`${LINK} tabular-nums`} data-from={from} aria-haspopup={panels ? 'dialog' : undefined}
@@ -1820,17 +1845,16 @@ function PoliciesCell({ o }: { o: Opp }) {
   const closePeek = () => { flushSync(() => setPeek(null)); box.current?.querySelector<HTMLElement>(`[data-from="${opener.current}"]`)?.focus(); };
   return (
     <span ref={box} className="inline-flex items-center gap-2 whitespace-nowrap">
-      <Tooltip label={about(pols[0])}>{link(pols[0], 'first')}</Tooltip>
-      {status(pols[0])}
+      <span className="inline-flex items-center gap-1.5"><Tooltip label={about(pols[0])}>{link(pols[0], 'first')}</Tooltip><PolicyTags p={pols[0]} /></span>
       {pols.length > 1 ? (
         <Popover open={listing} onOpenChange={setListing}>
           <PopoverTrigger asChild>
-            <button type="button" data-from="more" aria-label={`${pols.length - 1} more: all policies on ${o.id}`} className="rounded-sm text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline">+{pols.length - 1} more</button>
+            <button type="button" data-from="more" aria-label={`${pols.length - 1} more: all policies on ${o.id}`} className="rp-more rounded-sm text-xs text-gray-700 underline-offset-2 hover:underline">+{pols.length - 1} more</button>
           </PopoverTrigger>
           <PopoverContent align="start" collisionPadding={16} className="w-auto min-w-64 max-w-[90vw] p-3 outline-none" aria-label={`Policies on ${o.id}`} onCloseAutoFocus={(e) => { if (peek) e.preventDefault(); }}>
             <div className="mb-1 text-xs font-medium text-gray-500">{plural(pols.length, 'policy', 'policies')} on {o.id}</div>
             <ul className="divide-y divide-gray-100">
-              {pols.map((p) => <li key={p.id} className="py-2 text-sm last:pb-0"><div className="flex items-center gap-2">{link(p, 'more')}{status(p)}</div><div className="mt-0.5 text-xs text-gray-600">{about(p)}</div></li>)}
+              {pols.map((p) => <li key={p.id} className="py-2 text-sm last:pb-0"><div className="flex items-center gap-1.5">{link(p, 'more')}<PolicyTags p={p} /></div><div className="mt-0.5 text-xs text-gray-600">{about(p)}</div></li>)}
             </ul>
           </PopoverContent>
         </Popover>
@@ -1885,8 +1909,8 @@ const APPS = [
 // Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
 // while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
 // Not part of any proposal: leave this section out when a chosen option is handed over.
-type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b'; p6: 'on' | 'off'; p7: 'on' | 'off'; p8: 'on' | 'off'; p9: 'on' | 'off' };
-const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a', p6: 'on', p7: 'on', p8: 'on', p9: 'on' };
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b'; p6: 'on' | 'off'; p7: 'on' | 'off'; p8: 'on' | 'off'; p9: 'on' | 'off'; p10: 'on' | 'off' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a', p6: 'on', p7: 'on', p8: 'on', p9: 'on', p10: 'on' };
 const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
   { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
@@ -1896,7 +1920,8 @@ const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string]
   { key: 'p6', label: 'P6 Opportunity heading', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p7', label: "P7 What's left", options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p8', label: 'P8 Table headings and links', options: [['off', 'Current'], ['on', 'Proposed']] },
-  { key: 'p9', label: 'P9 Bold links on Opportunities', options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p9', label: 'P9 Bold until opened', options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p10', label: 'P10 Badges', options: [['off', 'Current'], ['on', 'Proposed']] },
 ];
 function readReview(): Review {
   const q = new URLSearchParams(location.search);
@@ -1931,6 +1956,7 @@ const REVIEW_PLACES: Record<keyof Review, { on: 'list' | 'record'; find: (r: Rev
   p7: { on: 'record', find: () => all('.rp-left') },
   p8: { on: 'list', find: () => all('.rp-list thead') },
   p9: { on: 'list', find: () => all('.rp-list tbody') },
+  p10: { on: 'list', find: () => columnOf(all('.rp-list table')[0], 'Policies') },
 };
 const placeHash = (key: keyof Review) => {
   if (REVIEW_PLACES[key].on === 'list') return '#/opportunities';

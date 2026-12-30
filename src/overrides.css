@@ -184,8 +184,25 @@
 [data-p8] .rp-held thead tr { --row: var(--bg-primary); }
 [data-p8] .rp-link { color: var(--link); text-decoration-line: underline; text-underline-offset: 2px; }
 
-/* P9 On the Opportunities list, the links are bold. */
-[data-p9] .rp-list[data-list='opportunities'] .rp-link { font-weight: 700; }
+/* P9 Text weight as in the Figma Make prototype. The first link of a row in a record's card is medium, as it already is on the lists. On
+   the Opportunities list a row is bold until the opportunity has been opened, then regular on light grey; badges and "+1 more"
+   keep their own weight. The lines are Make's neutral 300. The grey of an opened row is softer than Make's (#ededed, #d4d4d4 when pointed at), as José asked: the page's
+   own background made 2% darker, 4% when pointed at, so it shows on white and on the Figma theme's off-white alike. */
+[data-p9] .rp-card td:first-child .rp-link { font-weight: 500; }
+[data-p9] tr[data-testid='opp-unopened'] :is(td, td :not(.rp-badge, .rp-badge *, .rp-more, .rp-more *)) { font-weight: 700; }
+[data-p9] tr[data-testid='opp-opened'] :is(td, td :not(.rp-badge, .rp-badge *)) { font-weight: 400; }
+[data-p9] .rp-more { font-weight: 400; }
+[data-p9] .rp-list tr[data-testid^='opp-'] td { border-bottom-color: #d4d4d4; }
+[data-p9] .rp-list tr[data-testid='opp-opened'] { --row: color-mix(in srgb, var(--bg-primary), #000 2%); }
+[data-p9] .rp-list tr[data-testid='opp-opened']:hover { --row: color-mix(in srgb, var(--bg-primary), #000 4%); }
+[data-p9] .rp-list tr[data-testid^='opp-']:has(td:first-child :is(input:checked, [data-state='checked'])) { --row: #f5f5f5; }
+[data-p9] .rp-list tr[data-testid^='opp-'], [data-p9] .rp-list tr[data-testid^='opp-'] td { background: var(--row); }
+
+/* C27 The look proposed for the design system's Badge, Figma Make's value for value: outline (a role), warning and info (P10, a policy).
+   The outline badge's fill is the page's own. */
+.rp-badge { border-color: #e5e5e5; background: var(--bg-primary); color: #231f20; white-space: nowrap; }
+.rp-badge-warning { border-color: #fbbf24; background: #fffbeb; color: #78350f; }
+.rp-badge-info { border-color: #93c5fd; background: #eff6ff; color: #1e40af; }
 
 /* Review menu only, not a proposal: the outline that shows for a moment where a proposal is. */
 .rp-spot { position: fixed; z-index: 40; border: 2px solid var(--link); border-radius: 0.75rem; background: rgb(30 64 175 / 0.06); pointer-events: none; animation: rp-spot 2500ms ease-in-out forwards; }
