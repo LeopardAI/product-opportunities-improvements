@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, Building2, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
+import { ArrowRight, Building2, Check, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
 import {
   ActionLink, ActionsMenu, ActivityTimeline, AssistantMark, Badge, ColumnSelectorPopover, FilterBuilder, SearchField, Breadcrumb, Button, Card, CardContent, CardHeader,
   CardTitle, Checkbox, DataTable, DatePicker, FileDropzone, FloatingPanel, IconButton, Input, Modal,
@@ -297,6 +297,8 @@ function DetailsCard({ rec, fields, more = [], title = 'Details', creating = fal
   const cur = creating ? rec : form;
   // A field set once when the record is made (a policy's type) can still be set later while it is empty.
   const editable = (fl: Field) => !fl.readonly || Boolean(fl.onCreate && (creating || !rec[fl.key]));
+  // P5 The stage can also be moved from the stage bar while Details is open for typing: the form follows, so Save does not put it back.
+  useEffect(() => setForm((f) => (f && f.stage !== rec.stage ? { ...f, stage: rec.stage } : f)), [rec.stage]);
   // The fields beyond the key ones, opened in place: closed, the card is the same short shape on every record.
   const [open, setOpen] = useState(false);
   const set = (k: string, v: unknown) => { if (creating) { rec[k] = v; rerender(); } else setForm({ ...form, [k]: v }); };
@@ -539,9 +541,9 @@ type Creating = { saveLabel: string; onSave: () => void; onCancel: () => void; d
  * typing, there is no Activity, and Cancel and Create are in the header. The dialog versions of the same
  * forms are PolicyDialog and PersonDialog: the same fields and information, laid out for a dialog.
  */
-function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, extra, docs, targets, creating, children }: {
+function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, extra, docs, targets, creating, banner, children }: {
   app: string; crumb: string; title: string; sub: string; noun: string; label: string; rec: { id: string; deleted?: boolean; created?: string; updated?: string };
-  fields: Field[]; more?: FieldGroup[]; extra?: DetailsExtra; docs: FileRow[]; targets: Target[]; creating?: Creating; children: ReactNode;
+  fields: Field[]; more?: FieldGroup[]; extra?: DetailsExtra; docs: FileRow[]; targets: Target[]; creating?: Creating; /** P5 Shown under the header, across both columns. */ banner?: ReactNode; children: ReactNode;
 }) {
   const [, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
@@ -567,6 +569,7 @@ function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, ex
           <span className="flex shrink-0 gap-2"><Button variant="outline" onClick={creating.onCancel}>Cancel</Button><Button onClick={creating.onSave}>{creating.saveLabel}</Button></span>
         ) : <ActionsMenu items={[{ id: 'delete', label: 'Delete', onSelect: () => setConfirming(true) }]} />}
       </header>
+      {creating ? null : banner}
       {cards}
       <Modal open={confirming} onOpenChange={setConfirming} size="sm" title={`Delete ${noun} ${label}?`}
         description={deleteText(1)}
@@ -1181,6 +1184,73 @@ function PolicyPanel({ p, from, onClose }: { p: Policy; /** The opportunity it w
   );
 }
 
+/**
+ * P5 Where an opportunity is on its way from Qualified to Funded, under the record's header. Declined can come from any
+ * stage, so it is not on the path: the path goes grey and the word stands beside it.
+ * P5a: a row of arrows, as in the Figma Make prototype; choosing one asks first, then moves the opportunity there.
+ * P5b: a thin line to read only; the stage is changed in Details.
+ */
+const PATH = STAGES.map((x) => x[1]).filter((x) => x !== 'Declined');
+function StageBar({ o }: { o: Opp }) {
+  const { p5 } = useReview();
+  const [to, setTo] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const list = useRef<HTMLOListElement>(null);
+  const at = PATH.findIndex((x) => x === o.stage);
+  // When the arrows do not fit and pan sideways, the current one is brought into view, again whenever the room changes
+  // (the assistant opening, a smaller window).
+  useEffect(() => {
+    const bar = list.current;
+    if (!bar) return;
+    const show = () => {
+      const now = bar.querySelector<HTMLElement>('[aria-current=step]')?.closest('li');
+      if (now) bar.scrollLeft = now.offsetLeft - bar.offsetLeft - (bar.clientWidth - now.offsetWidth) / 2;
+    };
+    show();
+    const room = new ResizeObserver(show);
+    room.observe(bar);
+    return () => room.disconnect();
+  }, [o.stage, p5]);
+  if (p5 === 'off') return null;
+  const declined = o.stage === 'Declined' ? <span className="shrink-0 text-sm font-medium text-gray-900">Declined</span> : null;
+  if (p5 === 'b') {
+    return (
+      <div className="flex items-start gap-4 pb-4">
+        <ol aria-label="Stage" className="flex min-w-0 flex-1 gap-1">
+          {PATH.map((x, i) => (
+            <li key={x} aria-current={i === at ? 'step' : undefined} className={`min-w-0 flex-1 border-t-4 pt-1.5 text-xs ${i === at ? 'border-primary font-semibold text-gray-900' : i < at ? 'border-primary/40 text-gray-600' : 'border-gray-200 text-gray-600'}`}>
+              {x}{i < at ? <span className="sr-only"> (done)</span> : null}
+            </li>
+          ))}
+        </ol>
+        {declined}
+      </div>
+    );
+  }
+  const move = () => {
+    log(o.id, `changed Stage from ${o.stage} to ${to}`);
+    o.stage = to!; o.updated = today();
+    setAsking(false);
+  };
+  return (
+    <div className="flex items-center gap-3 pb-4">
+      <span className="shrink-0 text-sm font-medium text-gray-900">Stage</span>
+      <ol ref={list} aria-label="Stage" className="rp-stages">
+        {PATH.map((x, i) => (
+          <li key={x} className={i === at ? 'rp-now' : i < at ? 'rp-done' : ''}>
+            <button type="button" aria-current={i === at ? 'step' : undefined} aria-disabled={i === at || undefined} onClick={() => { if (i !== at) { setTo(x); setAsking(true); } }}>
+              {i < at ? <Check className="h-3.5 w-3.5 shrink-0" aria-label="Done:" /> : null}{x}
+            </button>
+          </li>
+        ))}
+      </ol>
+      {declined}
+      <Modal open={asking} onOpenChange={setAsking} size="sm" title={`Move ${o.id} to ${to}?`} description={`It is at ${o.stage} now. The change is recorded in Activity.`}
+        footer={<><Button variant="outline" onClick={() => setAsking(false)}>Cancel</Button><Button onClick={move}>Move to {to}</Button></>} />
+    </div>
+  );
+}
+
 function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
   const pols = o.policyIds.map(policy);
   const onIt = (o.orgs ??= []);
@@ -1201,7 +1271,7 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
   const said = (text: string) => { if (!creating) log(o.id, text); else rerender(); };
   const addPolicy = (p: Policy) => { o.policyIds.push(p.id); said(`added policy ${p.number || p.carrier || 'with no number'}`); setPolicyForm(null); };
   return (
-    <RecordPage app="opportunities" crumb="Opportunities" title={oppTitle(o)} sub={`Opportunity ${o.id}`} noun="opportunity" label={o.id} rec={o} fields={OPP_FIELDS} docs={docs} creating={creating}
+    <RecordPage app="opportunities" crumb="Opportunities" title={oppTitle(o)} sub={`Opportunity ${o.id}`} noun="opportunity" label={o.id} rec={o} fields={OPP_FIELDS} docs={docs} creating={creating} banner={<StageBar o={o} />}
       targets={[{ key: o.id, kind: 'opportunity', label: 'This opportunity', files: o.files }, ...pols.map((x) => policyTarget(x)), ...oppPeople(o).map((r) => personTarget(person(r.id))), ...[...new Set(onIt.map((r) => r[0]))].map((id) => orgTarget(org(id)))]}>
       <SectionCard<Policy> title="Policies" count={plural(pols.length, 'policy', 'policies')} action={{ label: 'Add policy', icon: CirclePlus, onClick: () => setPolicyForm({ p: null }) }} rows={pols} empty="No policies on this opportunity yet."
         columns={[
@@ -1673,13 +1743,14 @@ const APPS = [
 // Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
 // while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
 // Not part of any proposal: leave this section out when a chosen option is handed over.
-type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off' };
-const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on' };
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a' };
 const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
   { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
   { key: 'p3', label: 'P3 Row menu on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p4', label: 'P4 Policies column', options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p5', label: 'P5 Stage on an opportunity', options: [['off', 'Current'], ['a', 'P5a Arrows'], ['b', 'P5b Line']] },
 ];
 function readReview(): Review {
   const q = new URLSearchParams(location.search);
