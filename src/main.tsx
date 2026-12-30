@@ -1583,19 +1583,66 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
   );
 }
 const numeric = (text: ReactNode) => <span className="whitespace-nowrap tabular-nums">{text}</span>;
+const policyNumbers = (o: Opp) => o.policyIds.map((id) => policy(id).number || 'No policy number').join(', ');
+/**
+ * P4 An opportunity's policies on its list row: the first one's number, then "+1 more" when there are others, which
+ * opens a short list of them all. A number leads where the review's P2 choice says: the side panel over the list (P2a),
+ * otherwise the policy's page. The in-force status is named only when it is something other than in force.
+ */
+function PoliciesCell({ o }: { o: Opp }) {
+  const panels = useReview().p2 === 'a';
+  const [listing, setListing] = useState(false);
+  const [peek, setPeek] = useState<Policy | null>(null);
+  const box = useRef<HTMLSpanElement>(null);
+  const opener = useRef<'first' | 'more'>('first');
+  const pols = o.policyIds.map(policy);
+  if (!pols.length) return <>{DASH}</>;
+  const about = (p: Policy) => [p.carrier, p.product, money(p.face)].filter(Boolean).join(' · ');
+  const status = (p: Policy) => (p.status && p.status !== 'In force' ? <span className="text-gray-500">{p.status}</span> : null);
+  const link = (p: Policy, from: 'first' | 'more') => (
+    // Still a link to the policy's page, so opening it in a new tab works as it does anywhere else.
+    <a href={`#/policies/${p.id}`} className={`${LINK} tabular-nums`} data-from={from} aria-haspopup={panels ? 'dialog' : undefined}
+      onClick={(e) => { if (!panels || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); opener.current = from; setListing(false); setPeek(p); }}>{p.number || 'No policy number'}</a>
+  );
+  // Closing the panel gives the keyboard back to what it was opened from: the number, or "+1 more".
+  const closePeek = () => { flushSync(() => setPeek(null)); box.current?.querySelector<HTMLElement>(`[data-from="${opener.current}"]`)?.focus(); };
+  return (
+    <span ref={box} className="inline-flex items-center gap-2 whitespace-nowrap">
+      <Tooltip label={about(pols[0])}>{link(pols[0], 'first')}</Tooltip>
+      {status(pols[0])}
+      {pols.length > 1 ? (
+        <Popover open={listing} onOpenChange={setListing}>
+          <PopoverTrigger asChild>
+            <button type="button" data-from="more" aria-label={`${pols.length - 1} more: all policies on ${o.id}`} className="rounded-sm text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline">+{pols.length - 1} more</button>
+          </PopoverTrigger>
+          <PopoverContent align="start" collisionPadding={16} className="w-auto min-w-64 max-w-[90vw] p-3 outline-none" aria-label={`Policies on ${o.id}`} onCloseAutoFocus={(e) => { if (peek) e.preventDefault(); }}>
+            <div className="mb-1 text-xs font-medium text-gray-500">{plural(pols.length, 'policy', 'policies')} on {o.id}</div>
+            <ul className="divide-y divide-gray-100">
+              {pols.map((p) => <li key={p.id} className="py-2 text-sm last:pb-0"><div className="flex items-center gap-2">{link(p, 'more')}{status(p)}</div><div className="mt-0.5 text-xs text-gray-600">{about(p)}</div></li>)}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      ) : null}
+      {panels && peek ? <PolicyPanel p={peek} from={o.id} onClose={closePeek} /> : null}
+    </span>
+  );
+}
 const OPP_LIST: ListColumn<Opp>[] = [
   { key: 'id', label: 'Opportunity', type: 'string', value: (o) => o.id, cell: (o) => <span className="font-medium tabular-nums"><RecordLink href={`#/opportunities/${o.id}`}>{o.id}</RecordLink></span> },
   { key: 'insured', label: 'Insured', type: 'string', value: (o) => insuredNames(oppInsureds(o)), cell: (o) => oppTitle(o) },
+  { key: 'policies', label: 'Policies', type: 'string', value: policyNumbers, cell: (o) => <PoliciesCell o={o} /> },
   { key: 'stage', label: 'Stage', type: 'select', options: STAGES.map((x) => x[1]), value: (o) => o.stage },
   { key: 'type', label: 'Transaction Type', type: 'select', options: TYPES, value: (o) => o.type },
   { key: 'source', label: 'Source', type: 'select', options: SOURCES, value: (o) => o.source },
   { key: 'submitted', label: 'Submitted', type: 'date', value: (o) => o.submitted, cell: (o) => numeric(o.submitted || DASH) },
   { key: 'face', label: 'Face Amount', type: 'number', value: (o) => o.policyIds.reduce((n, id) => n + policy(id).face, 0), cell: (o) => numeric(money(o.policyIds.reduce((n, id) => n + policy(id).face, 0))) },
-  { key: 'policies', label: 'Policies', type: 'number', value: (o) => o.policyIds.length, cell: (o) => numeric(o.policyIds.length) },
+  { key: 'policyCount', label: 'Number of policies', type: 'number', value: (o) => o.policyIds.length, cell: (o) => numeric(o.policyIds.length), hidden: true },
   { key: 'brand', label: 'Brand', type: 'select', options: BRANDS, value: (o) => o.brand, hidden: true },
   { key: 'rush', label: 'Rush', type: 'boolean', value: (o) => o.rush, hidden: true },
   { key: 'created', label: 'Created', type: 'date', value: (o) => o.created ?? '', hidden: true },
 ];
+// The same list before P4, for the review switcher: Policies is the count, after Face Amount.
+const OPP_LIST_BEFORE_P4 = OPP_LIST.filter((c) => c.key !== 'policies').map((c) => (c.key === 'policyCount' ? { ...c, label: 'Policies', hidden: false } : c));
 const POLICY_LIST: ListColumn<Policy>[] = [
   { key: 'number', label: 'Policy #', type: 'string', value: (p) => p.number, cell: (p) => <span className="font-medium tabular-nums"><PolicyLink p={p} /></span> },
   { key: 'insured', label: 'Insured', type: 'string', value: (p) => insuredNames(insuredsOf(p)) },
@@ -1626,12 +1673,13 @@ const APPS = [
 // Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
 // while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
 // Not part of any proposal: leave this section out when a chosen option is handed over.
-type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off' };
-const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on' };
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on' };
 const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
   { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
   { key: 'p3', label: 'P3 Row menu on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p4', label: 'P4 Policies column', options: [['off', 'Current'], ['on', 'Proposed']] },
 ];
 function readReview(): Review {
   const q = new URLSearchParams(location.search);
@@ -1728,7 +1776,7 @@ function App() {
         </header>
         <main className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain px-6 py-4" key={`${app}/${id}`}>
           {id === 'new' ? <NewRecord app={app} /> : o ? <OppRecord o={o} /> : pol ? <PolicyRecord p={pol} /> : per ? <PersonRecord p={per} /> : og ? <OrgRecord g={og} />
-            : app === 'opportunities' ? <RecordList<Opp> app={app} noun="opportunity" nouns="opportunities" rows={opps.filter(live)} columns={OPP_LIST} />
+            : app === 'opportunities' ? <RecordList<Opp> key={`p4-${review.p4}`} app={app} noun="opportunity" nouns="opportunities" rows={opps.filter(live)} columns={review.p4 === 'on' ? OPP_LIST : OPP_LIST_BEFORE_P4} />
             : app === 'policies' ? <RecordList<Policy> app={app} noun="policy" nouns="policies" rows={policies.filter(live)} columns={POLICY_LIST} />
             : app === 'organizations' ? <RecordList<Org> app={app} noun="organization" nouns="organizations" rows={orgs.filter(live)} columns={ORG_LIST} />
             : <RecordList<Person> app={app} noun="person" nouns="people" rows={people.filter(live)} columns={PERSON_LIST} />}
