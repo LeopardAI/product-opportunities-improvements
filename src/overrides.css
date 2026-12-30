@@ -46,6 +46,12 @@
 .rp-list td:first-child, .rp-list th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-primary); }
 .rp-list tr:hover td:first-child { background: inherit; }
 
+/* P1 Row selection: the checkbox column is narrow and held at the left, and the name column is held
+   beside it, so both stay in view when the table pans sideways. */
+.rp-list td:first-child, .rp-list th:first-child { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-left: 1rem; padding-right: 0.25rem; }
+.rp-list td:nth-child(2), .rp-list th:nth-child(2) { position: sticky; left: 2.75rem; z-index: 1; background: var(--bg-primary); }
+.rp-list tr:hover td:nth-child(2) { background: inherit; }
+
 /* C21 One form style inside a dialog. Every label is the small grey one the record cards use, and every
    text box and dropdown is 32px tall, whichever component drew it. */
 .rp-label, .rp-form label.text-sm.font-medium, .rp-form span.text-sm.font-medium.text-gray-700 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: #6b7280; }

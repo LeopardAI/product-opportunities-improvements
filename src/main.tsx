@@ -1,6 +1,6 @@
 // Record page prototype. The layout is the mock's; every visible part is the platform's own
 // design-system component, composed the way the apps compose it today. Data is made up.
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Building2, ChevronDown, CirclePlus, Download, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
@@ -1311,21 +1311,68 @@ function passes<T>(row: T, clause: QueryClause, cols: ListColumn<T>[]): boolean 
 /**
  * The one list every app uses: the count and New; then search, Filters, Columns and Export; then the table,
  * a line a row, 25 to a page, panning sideways when the chosen columns do not fit, with the first column held.
+ * P1: a checkbox on every row and select-all for the page; while rows are ticked, a bar offers Export selected
+ * and Delete (which asks first).
  */
-function RecordList<T extends { id: string }>({ app, noun, nouns, rows, columns }: { app: string; noun: string; nouns: string; rows: T[]; columns: ListColumn<T>[] }) {
+const PAGE_SIZE = 25;
+// The checkbox cells read the selection from context, so the table's cell renderers stay the same functions
+// from render to render and a checkbox keeps keyboard focus after it is ticked.
+type Picking = { picked: Set<string>; pick: (ids: string[], on: boolean) => void; pageIds: string[]; noun: string; nouns: string };
+const PickContext = createContext<Picking | null>(null);
+function PickAll() {
+  const { picked, pick, pageIds, nouns } = useContext(PickContext)!;
+  const n = pageIds.filter((id) => picked.has(id)).length;
+  return <Checkbox aria-label={`Select all ${nouns} on this page`} checked={n === 0 ? false : n === pageIds.length ? true : 'indeterminate'} onCheckedChange={() => pick(pageIds, n !== pageIds.length)} />;
+}
+function PickOne({ id }: { id: string }) {
+  const { picked, pick, noun } = useContext(PickContext)!;
+  return <Checkbox aria-label={`Select ${noun} ${id}`} checked={picked.has(id)} onCheckedChange={(v) => pick([id], v === true)} />;
+}
+const pickCell = ({ row }: { row: { original: { id: string } } }) => <PickOne id={row.original.id} />;
+function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, columns }: { app: string; noun: string; nouns: string; rows: T[]; columns: ListColumn<T>[] }) {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<QueryGroup[]>([]);
   const [shown, setShown] = useState(() => columns.filter((c) => !c.hidden).map((c) => c.key));
+  const [sorting, setSorting] = useState<{ id: string; desc: boolean }[]>([]);
+  const [page, setPage] = useState(0);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [, setDeletions] = useState(0);
+  const rows = given.filter((r) => live(r as { deleted?: boolean }));
   const conditions = filters.reduce((n, g) => n + g.clauses.length, 0);
+  const query = `${search}|${JSON.stringify(filters)}`;
+  // A new search or filter is a new question: back to the first page, nothing ticked.
+  useEffect(() => { setPage(0); setPicked(new Set()); }, [query]);
   const found = rows.filter((r) => (!search.trim() || columns.some((c) => String(c.value(r)).toLowerCase().includes(search.trim().toLowerCase())))
     && (conditions === 0 || filters.filter((g) => g.clauses.length).some((g) => passes(r, g, columns))));
   const visible = shown.map((k) => columns.find((c) => c.key === k)!).filter(Boolean);
-  const exportCsv = () => {
+  // The list owns sorting and paging so it knows which rows are on screen for select-all.
+  const by = sorting[0] && columns.find((c) => c.key === sorting[0].id);
+  const sorted = !by ? found : [...found].sort((a, b) => {
+    const x = by.value(a), y = by.value(b);
+    const n = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+    return sorting[0].desc ? -n : n;
+  });
+  const at = Math.min(page, Math.max(0, Math.ceil(sorted.length / PAGE_SIZE) - 1));
+  const onPage = sorted.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
+  const pick = (ids: string[], on: boolean) => setPicked((s) => { const n = new Set(s); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
+  const chosen = sorted.filter((r) => picked.has(r.id));
+  const exportCsv = (list: T[], name: string) => {
     const quote = (v: unknown) => `"${String(v).replace(/"/g, '""')}"`;
-    const csv = [visible.map((c) => quote(c.label)).join(','), ...found.map((r) => visible.map((c) => quote(c.value(r))).join(','))].join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${nouns}.csv`; a.click();
+    const csv = [visible.map((c) => quote(c.label)).join(','), ...list.map((r) => visible.map((c) => quote(c.value(r))).join(','))].join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${name}.csv`; a.click();
   };
+  const deleteChosen = () => {
+    chosen.forEach((r) => { (r as { deleted?: boolean }).deleted = true; });
+    setPicked(new Set()); setConfirming(false); setDeletions((n) => n + 1);
+  };
+  const tableColumns = useMemo((): ColumnDef<T, unknown>[] => [
+    { id: 'select', enableSorting: false, header: PickAll, cell: pickCell as ColumnDef<T, unknown>['cell'] },
+    ...shown.map((k) => columns.find((c) => c.key === k)!).filter(Boolean).map((c): ColumnDef<T, unknown> => ({ id: c.key, header: c.label, accessorFn: c.value, size: c.width,
+      cell: ({ row }) => (c.cell ? c.cell(row.original) : c.type === 'boolean' ? (c.value(row.original) ? 'Yes' : 'No') : String(c.value(row.original)) || DASH) })),
+  ], [shown, columns]);
   return (
+    <PickContext.Provider value={{ picked, pick, pageIds: onPage.map((r) => r.id), noun, nouns }}>
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <span className="text-sm text-gray-600">{found.length === rows.length ? plural(rows.length, noun, nouns) : `${found.length} of ${plural(rows.length, noun, nouns)}`}</span>
@@ -1342,14 +1389,31 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows, columns 
           </PopoverContent>
         </Popover>
         <ColumnSelectorPopover columns={columns.map((c) => ({ key: c.key, label: c.label, type: c.type }))} value={shown} onChange={setShown} />
-        <Button type="button" variant="outline" size="sm" onClick={exportCsv}><Download className="mr-1.5 h-4 w-4" />Export</Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => exportCsv(sorted, nouns)}><Download className="mr-1.5 h-4 w-4" />Export</Button>
       </div>
+      {chosen.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5" role="region" aria-label="Selected rows">
+          <span className="mr-1 text-sm font-medium text-gray-900">{chosen.length} selected</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => exportCsv(chosen, `${nouns}-selected`)}><Download className="mr-1.5 h-4 w-4" />Export selected</Button>
+          <Button type="button" variant="outline" size="sm" className="text-danger" onClick={() => setConfirming(true)}><Trash2 className="mr-1.5 h-4 w-4" />Delete</Button>
+          <Tooltip label="Clear selection">
+            <Button type="button" variant="ghost" size="sm" className="ml-auto px-2" aria-label="Clear selection" onClick={() => setPicked(new Set())}><X className="h-4 w-4" /></Button>
+          </Tooltip>
+        </div>
+      )}
       <div className="rp-list">
-        <DataTable<T> framed sortIndicator="directional" data={found}
-          columns={visible.map((c) => ({ id: c.key, header: c.label, accessorFn: c.value, size: c.width, cell: ({ row }) => (c.cell ? c.cell(row.original) : c.type === 'boolean' ? (c.value(row.original) ? 'Yes' : 'No') : String(c.value(row.original)) || DASH) }))}
-          pagination={{ pageSize: 25, itemLabel: { singular: noun, plural: nouns }, resetKey: `${search}|${JSON.stringify(filters)}` }} />
+        <DataTable<T> framed sortIndicator="directional" data={onPage} sorting={{ state: sorting, onChange: (s) => { setSorting(s); setPage(0); } }}
+          columns={tableColumns}
+          pagination={{ pageSize: PAGE_SIZE, itemLabel: { singular: noun, plural: nouns }, controlled: { pageIndex: at, totalRows: sorted.length, onPageChange: setPage } }} />
       </div>
+      <Modal open={confirming} onOpenChange={setConfirming} size="sm" title={`Delete ${plural(chosen.length, noun, nouns)}?`}
+        description="This cannot be undone."
+        footer={<>
+          <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+          <Button variant="danger" onClick={deleteChosen}>Delete</Button>
+        </>} />
     </div>
+    </PickContext.Provider>
   );
 }
 const numeric = (text: ReactNode) => <span className="whitespace-nowrap tabular-nums">{text}</span>;

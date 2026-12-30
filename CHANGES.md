@@ -84,6 +84,15 @@ below is a deliberate difference from UAT, kept as a list so each can become a t
 | N8 | A policy can be saved with no Product Type or Subtype, and the type can be set later while it is empty | Backend requires both at creation today and cannot change them afterwards |
 | N7 | Finding out later that a policy duplicates an existing one (merge) | Not designed; open |
 
+## Proposed in the design review
+
+Proposals from the design review against the Figma Make prototype. Each is shown working in this copy, for
+Justin to accept, change or turn down. Numbered P so they don't collide with the L, C and N numbering.
+
+| # | Proposal | Why | Reference | Conflicts with | Status |
+|---|----------|-----|-----------|----------------|--------|
+| P1 | Every list (Opportunities, Policies, People, Organizations) has a checkbox on each row and a select-all in the header for the rows on the page, showing a mixed state when only some are ticked. While anything is ticked, a bar above the table shows "N selected", Export selected (the CSV of just those rows), Delete and a clear (×). Delete asks first ("Delete 3 opportunities? This cannot be undone.", Cancel and Delete). A new search or filter clears the selection. Merge, Duplicate, Assign and Send to Pricing are left out: they need flows and roles not designed here | Selecting and deleting several rows at once was missing; raised as a quick win in the design review | Figma Make list, bulk bar and select-all | L27 (no bulk actions for now) | Proposed |
+
 ## Not designed yet
 
 The workspace tab strip: deliberately left out of the prototype and not decided. Justin, 12-17: "we don't
