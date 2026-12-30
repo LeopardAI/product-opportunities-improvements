@@ -25,6 +25,7 @@ body { color: #231f20; }
 /* The prototype's own overrides.css paints a few literal colours; restate them in Figma values. */
 .rp-card td:first-child, .rp-float td:last-child { background: #fafafa; }
 .rp-card th:first-child, .rp-float th:last-child { background: #fafafa; }
+:root { --line-strong: #d4d4d4; }
 .rp-held thead tr { --row: #fafafa; }
 .rp-held tbody tr:hover { --row: #f5f5f5; }
 .rp-card tr:hover td:first-child, .rp-float tr:hover td:last-child { background: #f5f5f5; }

@@ -69,6 +69,7 @@ below is a deliberate difference from UAT, kept as a list so each can become a t
 | C22 | Entering contact details in the person dialog | Separate small forms, each with its own Add and Cancel | The dialog asks for one phone, one email and one address, as ordinary fields in its Details section. They are the person's primary ones; more, and a fax, are added on the person's page. Editing a person in the dialog changes those primary ones and leaves the rest alone | Trying it |
 | C23 | Date picker | Its text box cannot shrink, so in a narrow column the calendar icon is pushed out through the edge of the box | The text box gives way and the icon stays inside |
 | C24 | Dialog forms | Rules between sections, framed boxes around the link-existing search and each address, a large drop zone, counts of zero | Sections separated by space alone; the link-existing search is one box with a search icon; an address is held together by a soft tint; the drop zone is one line; zero counts are not shown |
+| C26 | Table lines | On the lists, the frame and every line are a grey (#f1f2f4) that barely shows on white; in a card, the lines between rows are faint and break up beside a held column | Lines between rows are Figma Make's grey (#e5e5e5); the frame and the line under the header are darker (#d3d7de, or #d4d4d4 with the Figma colours). The same on all four lists and every table in a card, with unbroken lines |
 | C9 | Notes panel title | "Notes" | "Notes" with a count, like the other cards |
 
 ## New behaviour (not in the app or not supported by the backend today)

@@ -26,7 +26,8 @@
    page width, one column below that (the assistant panel open, or a small window). */
 .rp-page { container-type: inline-size; }
 .rp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-@container (min-width: 900px) { .rp-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+/* The wide column is a whole number of pixels: on a part pixel, text under a table's held buttons showed at its edge. */
+@container (min-width: 900px) { .rp-cols { grid-template-columns: minmax(0, round(down, calc((100% - 1rem) * 2 / 3), 1px)) minmax(0, 1fr); } }
 
 /* C17 Every table in a card: rows stay one line. When the columns do not fit, the table keeps its width
    and pans sideways, with the first column (the name) held at the left and the row's actions held at
@@ -92,6 +93,16 @@
 .rp-held :has(> table)::before { left: var(--held-left); margin-bottom: calc(-1 * var(--held-height)); background: linear-gradient(to right, rgb(0 0 0 / 0.08), transparent); }
 .rp-float .rp-held :has(> table)::after { left: calc(var(--held-right) - 8px); margin-top: calc(-1 * var(--held-height)); background: linear-gradient(to left, rgb(0 0 0 / 0.08), transparent); }
 .rp-held[data-under-left] :has(> table)::before, .rp-float .rp-held[data-under-right] :has(> table)::after { opacity: 1; }
+
+/* C26 Table lines that can be seen: Figma Make's grey between rows, and a darker one for the frame and the line under the
+   header. The lines are drawn on the cells: a line on the row is hidden wherever a held cell paints over it. */
+:root { --line-row: #e5e5e5; --line-strong: #d3d7de; }
+.rp-card, .rp-card > .border-b { border-color: var(--line-strong); }
+.rp-list div.border:has(> table) { border-color: var(--line-strong); }
+:is(.rp-list, .rp-card) table { border-collapse: separate; border-spacing: 0; }
+:is(.rp-list, .rp-card) th { border-bottom: 1px solid var(--line-strong); }
+:is(.rp-list, .rp-card) td { border-bottom: 1px solid var(--line-row); }
+:is(.rp-list, .rp-card) tbody tr:last-child td, .rp-card tr:has(+ tr[data-testid='group-start']) td { border-bottom: 0; }
 
 /* C21 One form style inside a dialog. Every label is the small grey one the record cards use, and every
    text box and dropdown is 32px tall, whichever component drew it. */
