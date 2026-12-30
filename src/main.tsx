@@ -1,14 +1,14 @@
 // Record page prototype. The layout is the mock's; every visible part is the platform's own
 // design-system component, composed the way the apps compose it today. Data is made up.
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { Building2, ChevronDown, CirclePlus, Download, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
+import { ArrowRight, Building2, ChevronDown, CirclePlus, Download, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
 import {
   ActionLink, ActionsMenu, ActivityTimeline, AssistantMark, Badge, ColumnSelectorPopover, FilterBuilder, SearchField, Breadcrumb, Button, Card, CardContent, CardHeader,
   CardTitle, Checkbox, DataTable, DatePicker, FileDropzone, FloatingPanel, IconButton, Input, Modal,
   NavItem, NoteBody, NoteComposer, NoteThread, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger,
-  SelectValue, TitleCount, Tooltip, type ColumnDef, type ColumnDefinition, type QueryClause, type QueryGroup,
+  SelectValue, Tabs, TabsContent, TabsList, TabsTrigger, TitleCount, Tooltip, type ColumnDef, type ColumnDefinition, type QueryClause, type QueryGroup,
 } from '@leopard/design-system';
 import { ChatPanel } from '@shell/components/chat/chat-panel';
 import logo from '@shell/public/images/376_4C_COVENTRY_wTag-White.svg';
@@ -205,7 +205,10 @@ function SectionCard<T>({ title, count, action, columns, rows, empty, minWidth, 
   );
 }
 /** A part of a dialog form: a small heading, an optional action beside it, and what belongs under it. */
+const InTab = createContext(false);
 function FormSection({ title, count, action, children }: { title: string; count?: string; action?: ReactNode; children: ReactNode }) {
+  // P2b In a tab the tab itself is the heading, so only the action is left to draw.
+  if (useContext(InTab)) return <section>{action ? <div className="mb-2 flex justify-end">{action}</div> : null}{children}</section>;
   return (
     <section className="pt-6 first:pt-0">
       <div className="mb-2 flex items-center justify-between">
@@ -587,9 +590,9 @@ const oppCardColumns: ColumnDef<Opp, unknown>[] = [
 ];
 const face: ColumnDef<Policy, unknown> = { id: 'face', header: 'Face Amount', cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{money(row.original.face)}</span> };
 /** A linked row's actions: the pencil opens that record's own form; unlink takes it off this record, deleting nothing. */
-const rowActions = (what: string, from: string, unlink = true, onEdit?: () => void, onUnlink?: () => void) => (
+const rowActions = (what: string, from: string, unlink = true, onEdit?: () => void, onUnlink?: () => void, edit = true) => (
   <span className="flex justify-end gap-1">
-    <IconButton size="sm" variant="ghost" aria-label={`Edit ${what}`} title={`Edit ${what}`} onClick={onEdit}><Pencil className="h-4 w-4" aria-hidden /></IconButton>
+    {edit ? <IconButton size="sm" variant="ghost" aria-label={`Edit ${what}`} title={`Edit ${what}`} onClick={onEdit}><Pencil className="h-4 w-4" aria-hidden /></IconButton> : null}
     {unlink ? (
       <IconButton size="sm" variant="ghost" aria-label={`Remove ${what} from this ${from}`} title={`Remove ${what} from this ${from}`} onClick={onUnlink}><Unlink className="h-4 w-4" aria-hidden /></IconButton>
     ) : <span className="h-7 w-7" aria-hidden />}
@@ -962,33 +965,53 @@ function PolicyDialog({ existing, here = () => false, onUse, onDeferred, onDone,
     if (onDeferred) onDeferred({ undo, commit }); else commit();
     onDone(p);
   };
+  const attached = docsOn(files, 'This policy', [], onIt);
+  const details = <DetailsCard bare creating rec={draft as never} fields={POLICY_FIELDS} more={POLICY_MORE_FIELDS} />;
+  const peopleOnIt = (
+    <FormSection title="People" count={draft.roles.length ? plural(draft.roles.length, 'role', 'roles') : undefined} action={<ActionLink icon={CirclePlus} className="px-0" onClick={() => setStep({ who: null })}>Add person</ActionLink>}>
+      {draft.roles.length === 0 ? <p className="text-sm text-gray-400">None yet.</p> : (
+        <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+          {draft.roles.map(([id, role], i) => (
+            <li key={`${id}-${i}`} className="flex items-center gap-3 px-3 py-1.5 text-sm">
+              <span className="min-w-0 flex-1 truncate text-gray-900">{person(id).name}</span>
+              <Select value={role} onValueChange={(r) => { draft.roles[i] = [id, r]; rerender(); }}>
+                <SelectTrigger aria-label={`Role of ${person(id).name}`} className="h-8 w-36"><SelectValue /></SelectTrigger>
+                <SelectContent>{POLICY_ROLES.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
+              </Select>
+              <IconButton size="sm" variant="ghost" aria-label={`Edit ${person(id).name}`} title={`Edit ${person(id).name}`} onClick={() => setStep({ who: person(id) })}><Pencil className="h-4 w-4" aria-hidden /></IconButton>
+              <IconButton size="sm" variant="ghost" aria-label={`Remove ${person(id).name} from this policy`} title={`Remove ${person(id).name} from this policy`} onClick={() => { draft.roles.splice(i, 1); rerender(); }}><Unlink className="h-4 w-4" aria-hidden /></IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </FormSection>
+  );
+  const notesOnIt = <FormNotes id={draft.id} added={added} setAdded={setAdded} />;
+  const documents = <FormDocuments docs={attached} targets={targets} rows={rows} setRows={setRows} />;
+  // P2b The same four parts as tabs. All stay mounted, so what is typed in one is kept while another is open.
+  const tabbed = useReview().p2 === 'b';
+  const [tab, setTab] = useState('details');
+  const tabs: [string, string, number, ReactNode][] = [
+    ['details', 'Details', 0, details], ['people', 'People', onIt.length, peopleOnIt],
+    ['notes', 'Notes', (notes[draft.id] ?? []).length + added.length, notesOnIt], ['documents', 'Documents', attached.length + rows.length, documents],
+  ];
+  // A file still missing its type or place holds Save back. In tabs that may be out of sight, so Save goes to it.
+  const ready = uploadsReady(rows);
   return (
     <>
       {/* One dialog at a time: this one steps aside, with what was typed kept, while a person's form is open. */}
       <PageDialog title={existing ? `Edit policy ${existing.number || ''}` : 'Add policy'} hidden={Boolean(step)} onClose={() => { takeBack(); onCancel(); }}
         dirty={!sameAs(draft, start) || added.length > 0 || rows.length > 0 || inner.length > 0}
-        footer={<Button disabled={!uploadsReady(rows)} onClick={save}>{existing ? 'Save' : 'Add policy'}</Button>}>
+        footer={<Button disabled={!ready && (!tabbed || tab === 'documents')} onClick={() => (ready ? save() : setTab('documents'))}>{existing ? 'Save' : 'Add policy'}</Button>}>
         {existing || !onUse ? null : <LinkExisting<Policy> noun="policy" placeholder="Search policies by number, carrier or insured" search={findPolicies} lookalikes={policiesLike(draft)} line={policyLine} here={(p) => here(p.id)} onUse={onUse} />}
-        <DetailsCard bare creating rec={draft as never} fields={POLICY_FIELDS} more={POLICY_MORE_FIELDS} />
-        <FormSection title="People" count={draft.roles.length ? plural(draft.roles.length, 'role', 'roles') : undefined} action={<ActionLink icon={CirclePlus} className="px-0" onClick={() => setStep({ who: null })}>Add person</ActionLink>}>
-          {draft.roles.length === 0 ? <p className="text-sm text-gray-400">None yet.</p> : (
-            <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
-              {draft.roles.map(([id, role], i) => (
-                <li key={`${id}-${i}`} className="flex items-center gap-3 px-3 py-1.5 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-gray-900">{person(id).name}</span>
-                  <Select value={role} onValueChange={(r) => { draft.roles[i] = [id, r]; rerender(); }}>
-                    <SelectTrigger aria-label={`Role of ${person(id).name}`} className="h-8 w-36"><SelectValue /></SelectTrigger>
-                    <SelectContent>{POLICY_ROLES.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
-                  </Select>
-                  <IconButton size="sm" variant="ghost" aria-label={`Edit ${person(id).name}`} title={`Edit ${person(id).name}`} onClick={() => setStep({ who: person(id) })}><Pencil className="h-4 w-4" aria-hidden /></IconButton>
-                  <IconButton size="sm" variant="ghost" aria-label={`Remove ${person(id).name} from this policy`} title={`Remove ${person(id).name} from this policy`} onClick={() => { draft.roles.splice(i, 1); rerender(); }}><Unlink className="h-4 w-4" aria-hidden /></IconButton>
-                </li>
-              ))}
-            </ul>
-          )}
-        </FormSection>
-        <FormNotes id={draft.id} added={added} setAdded={setAdded} />
-        <FormDocuments docs={docsOn(files, 'This policy', [], onIt)} targets={targets} rows={rows} setRows={setRows} />
+        {tabbed ? (
+          <Tabs value={tab} onValueChange={setTab} className={existing ? '' : 'pt-3'}>
+            <TabsList className="w-full">
+              {tabs.map(([key, name, n]) => <TabsTrigger key={key} value={key} className="flex-1">{name}{n ? <>&nbsp;<TitleCount>{n}</TitleCount></> : null}</TabsTrigger>)}
+            </TabsList>
+            {tabs.map(([key, , , part]) => <TabsContent key={key} value={key} forceMount className="mt-4 min-h-[19rem] data-[state=inactive]:hidden"><InTab.Provider value>{part}</InTab.Provider></TabsContent>)}
+          </Tabs>
+        ) : <>{details}{peopleOnIt}{notesOnIt}{documents}</>}
       </PageDialog>
       {step ? (
         <PersonDialog existing={step.who} roles={step.who ? [] : POLICY_ROLES} saveLabel={step.who ? 'Save and go back' : 'Add to policy'}
@@ -1098,6 +1121,61 @@ const ConfirmRemove = ({ ask, done }: { ask: Removal | null; done: () => void })
 
 type PersonForm = { who: Person | null };
 
+/**
+ * P2a A linked policy, read beside the opportunity: what it is, its key fields, who is on it and which
+ * opportunities it is on. Nothing is changed here; "Open full policy record" goes to its page for that. It dims and covers
+ * the page area as PageDialog does, so the assistant stays visible and usable; a click on the dimmed page closes it.
+ */
+function PolicyPanel({ p, from, onClose }: { p: Policy; /** The opportunity it was opened from. */ from: string; onClose: () => void }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
+  // Closing plays the fade out first, then takes the panel away (150ms, as .rp-panel-out in overrides.css).
+  const [closing, setClosing] = useState(false);
+  const leave = () => { if (closing) return; setClosing(true); setTimeout(onClose, 150); };
+  useEffect(() => {
+    // Escape belongs to whatever is on top: a dialog, menu or popover open over the panel closes first.
+    const on = (e: KeyboardEvent) => { if (e.key === 'Escape' && ![...document.querySelectorAll<HTMLElement>('[role=dialog],[role=menu],[role=listbox]')].some((d) => d !== box.current && d.getClientRects().length)) leave(); };
+    addEventListener('keydown', on); return () => removeEventListener('keydown', on);
+  });
+  const who = [...new Set(p.roles.map((r) => r[0]))];
+  const on = opps.filter((o) => live(o) && o.policyIds.includes(p.id));
+  const title = [insuredNames(insuredsOf(p)) || 'No insured yet', p.carrier].filter(Boolean).join(' · ');
+  const heading = (text: string, count: string) => <h3 className="mb-1 mt-6 text-sm font-semibold text-gray-900">{text} <TitleCount>{count}</TitleCount></h3>;
+  const row = 'flex items-baseline justify-between gap-4 py-2 text-sm';
+  return createPortal(
+    <div className={`absolute inset-0 z-40 flex justify-end overflow-hidden bg-black/50 ${closing ? 'rp-panel-out' : 'rp-panel-in'}`} onMouseDown={(e) => e.target === e.currentTarget && leave()}>
+    <section ref={box} role="dialog" aria-label={`Policy ${p.number || 'with no number'}`} tabIndex={-1} className="flex h-full w-[420px] max-w-full flex-col border-l border-gray-200 bg-white shadow-lg outline-none">
+      <div className="relative border-b border-gray-200 px-6 py-4 pr-12">
+        <h2 className="text-lg font-semibold leading-snug text-gray-900">{title}</h2>
+        <p className="mt-0.5 text-sm text-gray-600">{[p.number ? `Policy ${p.number}` : 'No policy number', p.status].filter(Boolean).join(' · ')}</p>
+        <button type="button" aria-label="Close policy" className="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100" onClick={leave}><X className="h-4 w-4" /></button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+          {POLICY_FIELDS.map((fl) => (
+            <div key={fl.key} className={fl.wide ? 'col-span-2 min-w-0' : 'min-w-0'}>
+              <dt className="text-xs font-medium text-gray-500">{fl.label}</dt>
+              <dd className="mt-0.5 break-words text-sm text-gray-900">{shown(fl, (p as unknown as Record<string, unknown>)[fl.key], p as never)}</dd>
+            </div>
+          ))}
+        </dl>
+        {heading('People', plural(who.length, 'person', 'people'))}
+        {who.length ? <ul className="divide-y divide-gray-100">{who.map((id) => <li key={id} className={row}><PersonLink id={id} /><span className="text-right text-gray-600">{p.roles.filter((r) => r[0] === id).map((r) => r[1]).join(', ')}</span></li>)}</ul>
+          : <p className="text-sm text-gray-500">No one is on this policy yet.</p>}
+        {heading('Opportunities', plural(on.length, 'opportunity', 'opportunities'))}
+        <ul className="divide-y divide-gray-100">
+          {on.map((o) => <li key={o.id} className={row}>{o.id === from ? <span className="text-gray-900">{o.id} (this one)</span> : <RecordLink href={`#/opportunities/${o.id}`}>{o.id}</RecordLink>}<span className="text-right text-gray-600">{o.stage}</span></li>)}
+        </ul>
+      </div>
+      <div className="border-t border-gray-200 px-6 py-3">
+        <Button className="w-full" onClick={() => { location.hash = `#/policies/${p.id}`; }}>Open full policy record<ArrowRight className="ml-2 h-4 w-4" aria-hidden /></Button>
+      </div>
+    </section>
+    </div>,
+    document.getElementById('page-layer')!,
+  );
+}
+
 function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
   const pols = o.policyIds.map(policy);
   const onIt = (o.orgs ??= []);
@@ -1107,6 +1185,12 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
   const [personForm, setPersonForm] = useState<PersonForm | null>(null);
   const [orgForm, setOrgForm] = useState<{ g: Org | null } | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
+  // P2a The linked policy open in the side panel. Not while the opportunity is being created: a policy added
+  // to a draft is still being filled in, and "Open full policy record" would leave the draft, so the dialog stays there.
+  const panels = useReview().p2 === 'a' && !creating;
+  const [peek, setPeek] = useState<string | null>(null);
+  // Closing gives the keyboard back to the link it was opened from, found again since the table redraws its cells.
+  const closePeek = () => { const id = peek; flushSync(() => setPeek(null)); document.querySelector<HTMLElement>(`main a[data-peek="${id}"]`)?.focus(); };
   // While the opportunity is still being created there is nothing to confirm: the row just goes.
   const remove = (r: Removal) => (creating ? r.run() : setRemoval(r));
   const said = (text: string) => { if (!creating) log(o.id, text); else rerender(); };
@@ -1117,13 +1201,16 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
       <SectionCard<Policy> title="Policies" count={plural(pols.length, 'policy', 'policies')} action={{ label: 'Add policy', icon: CirclePlus, onClick: () => setPolicyForm({ p: null }) }} rows={pols} empty="No policies on this opportunity yet."
         columns={[
           { id: 'carrier', header: 'Carrier', cell: ({ row }) => row.original.carrier || DASH },
-          { id: 'number', header: 'Policy #', cell: ({ row }) => <PolicyLink p={row.original} /> }, face,
+          { id: 'number', header: 'Policy #', cell: ({ row }) => (panels ? (
+            // Still a link to the policy's page, so opening it in a new tab works as it does anywhere else.
+            <a href={`#/policies/${row.original.id}`} className={LINK} data-peek={row.original.id} aria-haspopup="dialog" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); setPeek(row.original.id); }}>{row.original.number || 'No policy number'}</a>
+          ) : <PolicyLink p={row.original} />) }, face,
           { id: 'insured', header: 'Insured', cell: ({ row }) => insuredNames(insuredsOf(row.original)) || DASH },
           { id: 'actions', header: '', cell: ({ row }) => rowActions('policy', 'opportunity', true, () => setPolicyForm({ p: row.original }), () => remove({
             title: `Remove policy ${row.original.number || row.original.carrier || 'with no number'} from this opportunity?`,
             text: 'The policy is not deleted. Its people and documents will no longer show on this opportunity.',
             run: () => { o.policyIds.splice(o.policyIds.indexOf(row.original.id), 1); said(`removed policy ${row.original.number || row.original.carrier || 'with no number'}`); },
-          })) },
+          }), !panels) },
         ]} />
       <SectionCard<OppPerson> title="People" count={plural(oppPeople(o).length, 'person', 'people')} action={{ label: 'Add person', icon: CirclePlus, onClick: () => setPersonForm({ who: null }) }} rows={oppPeople(o)} empty="No one is connected to this opportunity yet."
         columns={[
@@ -1151,6 +1238,7 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
           })) },
         ]} />
       <ConfirmRemove ask={removal} done={() => setRemoval(null)} />
+      {panels && peek ? <PolicyPanel p={policy(peek)} from={o.id} onClose={closePeek} /> : null}
       {orgForm ? (
         <PartyDialog what="organization" existing={orgForm.g} roles={orgForm.g ? [] : ORG_ROLES} on="opportunity" here={(id) => onIt.some((r) => r[0] === id)} onCancel={() => setOrgForm(null)} onDeferred={creating && ((d) => creating.deferred.push(d))}
           onDone={(g: Org, role) => { if (!orgForm.g) { onIt.push([g.id, role]); said(`added ${g.name} as ${role}`); } else rerender(); setOrgForm(null); }} />
@@ -1338,11 +1426,13 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
   const [, setDeletions] = useState(0);
+  const selecting = useReview().p1 === 'on';
   const rows = given.filter((r) => live(r as { deleted?: boolean }));
   const conditions = filters.reduce((n, g) => n + g.clauses.length, 0);
   const query = `${search}|${JSON.stringify(filters)}`;
   // A new search or filter is a new question: back to the first page, nothing ticked.
   useEffect(() => { setPage(0); setPicked(new Set()); }, [query]);
+  useEffect(() => { if (!selecting) setPicked(new Set()); }, [selecting]);
   const found = rows.filter((r) => (!search.trim() || columns.some((c) => String(c.value(r)).toLowerCase().includes(search.trim().toLowerCase())))
     && (conditions === 0 || filters.filter((g) => g.clauses.length).some((g) => passes(r, g, columns))));
   const visible = shown.map((k) => columns.find((c) => c.key === k)!).filter(Boolean);
@@ -1367,10 +1457,10 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
     setPicked(new Set()); setConfirming(false); setDeletions((n) => n + 1);
   };
   const tableColumns = useMemo((): ColumnDef<T, unknown>[] => [
-    { id: 'select', enableSorting: false, header: PickAll, cell: pickCell as ColumnDef<T, unknown>['cell'] },
+    ...(selecting ? [{ id: 'select', enableSorting: false, header: PickAll, cell: pickCell as ColumnDef<T, unknown>['cell'] }] : []),
     ...shown.map((k) => columns.find((c) => c.key === k)!).filter(Boolean).map((c): ColumnDef<T, unknown> => ({ id: c.key, header: c.label, accessorFn: c.value, size: c.width,
       cell: ({ row }) => (c.cell ? c.cell(row.original) : c.type === 'boolean' ? (c.value(row.original) ? 'Yes' : 'No') : String(c.value(row.original)) || DASH) })),
-  ], [shown, columns]);
+  ], [shown, columns, selecting]);
   return (
     <PickContext.Provider value={{ picked, pick, pageIds: onPage.map((r) => r.id), noun, nouns }}>
     <div className="flex flex-col gap-3">
@@ -1391,7 +1481,7 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
         <ColumnSelectorPopover columns={columns.map((c) => ({ key: c.key, label: c.label, type: c.type }))} value={shown} onChange={setShown} />
         <Button type="button" variant="outline" size="sm" onClick={() => exportCsv(sorted, nouns)}><Download className="mr-1.5 h-4 w-4" />Export</Button>
       </div>
-      {chosen.length > 0 && (
+      {selecting && chosen.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5" role="region" aria-label="Selected rows">
           <span className="mr-1 text-sm font-medium text-gray-900">{chosen.length} selected</span>
           <Button type="button" variant="outline" size="sm" onClick={() => exportCsv(chosen, `${nouns}-selected`)}><Download className="mr-1.5 h-4 w-4" />Export selected</Button>
@@ -1401,7 +1491,7 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
           </Tooltip>
         </div>
       )}
-      <div className="rp-list">
+      <div className={selecting ? 'rp-list rp-pick' : 'rp-list'}>
         <DataTable<T> framed sortIndicator="directional" data={onPage} sorting={{ state: sorting, onChange: (s) => { setSorting(s); setPage(0); } }}
           columns={tableColumns}
           pagination={{ pageSize: PAGE_SIZE, itemLabel: { singular: noun, plural: nouns }, controlled: { pageIndex: at, totalRows: sorted.length, onPageChange: setPage } }} />
@@ -1456,6 +1546,57 @@ const PERSON_LIST: ListColumn<Person>[] = [
 const APPS = [
   { id: 'policies', label: 'Policies', icon: FileText }, { id: 'people', label: 'People', icon: Users }, { id: 'organizations', label: 'Organizations', icon: Building2 }, { id: 'opportunities', label: 'Opportunities', icon: Folder },
 ];
+// ---------- design review switcher (demo only) ----------
+// Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
+// while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
+// Not part of any proposal: leave this section out when a chosen option is handed over.
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off' };
+const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
+  { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
+];
+function readReview(): Review {
+  const q = new URLSearchParams(location.search);
+  const r = { ...REVIEW_DEFAULT };
+  REVIEW_ROWS.forEach((row) => { const v = q.get(row.key); if (v && row.options.some(([o]) => o === v)) (r as Record<string, string>)[row.key] = v; });
+  return r;
+}
+function writeReview(r: Review) {
+  const q = new URLSearchParams(location.search);
+  REVIEW_ROWS.forEach((row) => { if (r[row.key] === REVIEW_DEFAULT[row.key]) q.delete(row.key); else q.set(row.key, r[row.key]); });
+  const search = q.toString();
+  // A browser may refuse this for a page opened as a file; the switch itself still works.
+  try { history.replaceState(null, '', `${location.pathname}${search ? `?${search}` : ''}${location.hash}`); } catch { /* keep the old address */ }
+}
+const ReviewContext = createContext<Review>(REVIEW_DEFAULT);
+const useReview = () => useContext(ReviewContext);
+function ReviewSwitcher({ value, onChange }: { value: Review; onChange: (r: Review) => void }) {
+  const changed = REVIEW_ROWS.filter((row) => value[row.key] !== REVIEW_DEFAULT[row.key]).length;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" className="text-gray-500">Review{changed ? ` (${changed} changed)` : ''}<ChevronDown className="ml-1 h-4 w-4" /></Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 p-3">
+        <div className="mb-2 text-xs text-gray-500">Design review: compare each proposal with the current prototype.</div>
+        <div className="flex flex-col gap-2">
+          {REVIEW_ROWS.map((row) => (
+            <div key={row.key} className="flex items-center justify-between gap-3 text-sm text-gray-900">
+              <span>{row.label}</span>
+              <Select value={value[row.key]} onValueChange={(v) => onChange({ ...value, [row.key]: v })}>
+                <SelectTrigger aria-label={row.label} className="h-8 w-32"><SelectValue /></SelectTrigger>
+                <SelectContent>{row.options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+// ---------- end of design review switcher ----------
+
 function route() { const [, app = 'opportunities', id] = location.hash.split('/'); return { app: APPS.some((a) => a.id === app) ? app : 'opportunities', id }; }
 type Msg = { id: string; role: 'user' | 'assistant'; content: string };
 const CHAT_START: Msg[] = [
@@ -1464,6 +1605,8 @@ const CHAT_START: Msg[] = [
 ];
 function App() {
   const [{ app, id }, setRoute] = useState(route);
+  const [review, setReview] = useState(readReview);
+  const changeReview = (r: Review) => { writeReview(r); setReview(r); };
   const [, setTick] = useState(0);
   rerender = () => setTick((t) => t + 1);
   // The assistant panel: open or closed from the top bar, and as wide as it is dragged (280 to 600, as in the app).
@@ -1484,6 +1627,7 @@ function App() {
   const per = app === 'people' && people.find((r) => r.id === id && live(r));
   const og = app === 'organizations' && orgs.find((r) => r.id === id && live(r));
   return (
+    <ReviewContext.Provider value={review}>
     <div className="flex h-screen overflow-hidden">
       <aside className="relative flex h-full flex-col overflow-hidden" style={{ width: 264, minWidth: 264, backgroundColor: 'var(--sidebar-color)' }}>
         <div className="flex items-center px-4 pt-4"><img src={logo} alt="Coventry" className="h-6 max-w-full object-contain object-left" style={{ width: 150 }} /></div>
@@ -1498,6 +1642,7 @@ function App() {
         <header className="flex h-14 shrink-0 items-center gap-3 px-6" style={{ borderBottom: '1px solid var(--border-divider)', backgroundColor: 'var(--bg-primary)' }}>
           <h1 className="truncate text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>{APPS.find((a) => a.id === app)!.label}</h1>
           <span className="ml-auto text-xs text-gray-400">Design prototype · made-up data · nothing is saved</span>
+          <ReviewSwitcher value={review} onChange={changeReview} />
           <Tooltip label={chatOpen ? 'Hide AI Assistant' : 'AI Assistant'}>
             <IconButton variant="outline" aria-label={chatOpen ? 'Hide AI Assistant' : 'Open AI Assistant'} className="h-8 w-8 rounded-full" onClick={() => setChatOpen(!chatOpen)}>
               <AssistantMark className="h-4 w-4" />
@@ -1517,6 +1662,7 @@ function App() {
         onUploadFiles={async () => []} onClear={() => setMessages([])} onOpenConversation={() => {}} onConversationRenamed={() => {}}
         onClose={() => setChatOpen(false)} width={chatWidth} collapsed={!chatOpen} dragging={dragging} onResizeStart={startResize} onNudgeWidth={(d: number) => setChatWidth((w) => clamp(w + d))} />
     </div>
+    </ReviewContext.Provider>
   );
 }
 createRoot(document.getElementById('root')!).render(<App />);

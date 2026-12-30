@@ -48,9 +48,9 @@
 
 /* P1 Row selection: the checkbox column is narrow and held at the left, and the name column is held
    beside it, so both stay in view when the table pans sideways. */
-.rp-list td:first-child, .rp-list th:first-child { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-left: 1rem; padding-right: 0.25rem; }
-.rp-list td:nth-child(2), .rp-list th:nth-child(2) { position: sticky; left: 2.75rem; z-index: 1; background: var(--bg-primary); }
-.rp-list tr:hover td:nth-child(2) { background: inherit; }
+.rp-pick td:first-child, .rp-pick th:first-child { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-left: 1rem; padding-right: 0.25rem; }
+.rp-pick td:nth-child(2), .rp-pick th:nth-child(2) { position: sticky; left: 2.75rem; z-index: 1; background: var(--bg-primary); }
+.rp-pick tr:hover td:nth-child(2) { background: inherit; }
 
 /* C21 One form style inside a dialog. Every label is the small grey one the record cards use, and every
    text box and dropdown is 32px tall, whichever component drew it. */
@@ -71,3 +71,15 @@
 /* C25 A table whose rows fall into groups (a person's phones, emails and faxes): a heavier rule above the
    first row of each group after the first, so the groups read as separate. */
 .rp-grouped tbody tr[data-testid='group-start']:not(:first-child) td { border-top: 2px solid #d1d5db; }
+
+/* P2a The policy panel's overlay fades in and out, as in the Figma Make prototype, and the panel eases in a
+   short way from the right with it. Someone who asks for less motion gets the fade alone. */
+@keyframes rp-fade { from { opacity: 0; } }
+@keyframes rp-ease { from { transform: translateX(2rem); } }
+@keyframes rp-fade-out { to { opacity: 0; } }
+@keyframes rp-ease-out { to { transform: translateX(2rem); } }
+.rp-panel-in { animation: rp-fade 200ms ease-out; }
+.rp-panel-in > section { animation: rp-ease 200ms ease-out; }
+.rp-panel-out { animation: rp-fade-out 150ms ease-in forwards; }
+.rp-panel-out > section { animation: rp-ease-out 150ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) { .rp-panel-in > section, .rp-panel-out > section { animation: none; } }
