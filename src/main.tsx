@@ -167,7 +167,8 @@ const oppInsureds = (o: Opp) => [...new Set(o.policyIds.flatMap((id) => insureds
 /** A record named by its insureds: one name, two joined by "and", or the first two and how many more. Empty when there are none. */
 const insuredNames = (ids: string[]) => { const n = ids.map((id) => person(id).name); return n.length <= 2 ? n.join(' and ') : `${n[0]}, ${n[1]} and ${n.length - 2} more`; };
 const oppTitle = (o: Opp) => insuredNames(oppInsureds(o)) || 'No insured yet';
-const LINK = 'whitespace-nowrap text-primary underline-offset-2 hover:underline';
+/** P8 `rp-link` makes a link blue and underlined; without it a link is green, underlined when pointed at. */
+const LINK = 'rp-link whitespace-nowrap text-primary underline-offset-2 hover:underline';
 const RecordLink = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} className={LINK}>{children}</a>;
 const OrgLink = ({ id }: { id: string }) => <RecordLink href={`#/organizations/${id}`}>{org(id).name}</RecordLink>;
 const PersonLink = ({ id }: { id: string }) => <RecordLink href={`#/people/${id}`}>{person(id).name}</RecordLink>;
@@ -472,7 +473,7 @@ function DocumentsCard({ docs, targets }: { docs: FileRow[]; targets: Target[] }
             <li key={i} className="flex gap-2 px-4 py-2 text-sm">
               <FileText className="mt-0.5 h-4 w-4 shrink-0 text-gray-500" aria-hidden />
               <div className="min-w-0 flex-1">
-                <button type="button" className="block max-w-full truncate text-left text-gray-900 hover:underline" title={`Open ${d.name} in a new tab`} onClick={() => openDocument(d)}>{d.name}</button>
+                <button type="button" className="rp-link block max-w-full truncate text-left text-gray-900 hover:underline" title={`Open ${d.name} in a new tab`} onClick={() => openDocument(d)}>{d.name}</button>
                 <div className="truncate text-xs text-gray-500">{d.kind} · {d.to} · <span className="tabular-nums">{d.uploaded}</span></div>
               </div>
             </li>
@@ -1778,7 +1779,7 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
           </Tooltip>
         </div>
       )}
-      <div {...held} className={`rp-list ${selecting ? 'rp-pick' : ''} ${menus ? 'rp-menu' : ''}`}>
+      <div {...held} data-list={app} className={`rp-list ${selecting ? 'rp-pick' : ''} ${menus ? 'rp-menu' : ''}`}>
         <DataTable<T> framed sortIndicator="directional" data={onPage} sorting={{ state: sorting, onChange: (s) => { setSorting(s); setPage(0); } }}
           columns={tableColumns}
           pagination={{ pageSize: PAGE_SIZE, itemLabel: { singular: noun, plural: nouns }, controlled: { pageIndex: at, totalRows: sorted.length, onPageChange: setPage } }} />
@@ -1884,8 +1885,8 @@ const APPS = [
 // Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
 // while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
 // Not part of any proposal: leave this section out when a chosen option is handed over.
-type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b'; p6: 'on' | 'off'; p7: 'on' | 'off' };
-const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a', p6: 'on', p7: 'on' };
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b'; p6: 'on' | 'off'; p7: 'on' | 'off'; p8: 'on' | 'off'; p9: 'on' | 'off' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a', p6: 'on', p7: 'on', p8: 'on', p9: 'on' };
 const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
   { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
@@ -1894,6 +1895,8 @@ const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string]
   { key: 'p5', label: 'P5 Stage on an opportunity', options: [['off', 'Current'], ['a', 'P5a Arrows'], ['b', 'P5b Line']] },
   { key: 'p6', label: 'P6 Opportunity heading', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p7', label: "P7 What's left", options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p8', label: 'P8 Table headings and links', options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p9', label: 'P9 Bold links on Opportunities', options: [['off', 'Current'], ['on', 'Proposed']] },
 ];
 function readReview(): Review {
   const q = new URLSearchParams(location.search);
@@ -1910,19 +1913,65 @@ function writeReview(r: Review) {
 }
 const ReviewContext = createContext<Review>(REVIEW_DEFAULT);
 const useReview = () => useContext(ReviewContext);
+// Where each proposal shows: the page its name in the menu opens, and what is outlined there for a moment. With "Current" chosen
+// it is the same place without the proposal; where nothing stands in for it (P7), the page opens and nothing is outlined.
+const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(`main ${selector}`)];
+const columnOf = (table: Element | null | undefined, heading: string) => {
+  const at = [...(table?.querySelectorAll('th') ?? [])].findIndex((th) => th.textContent!.trim().startsWith(heading));
+  return at < 0 ? [] : all(`:is(th, td):nth-child(${at + 1})`).filter((cell) => cell.closest('table') === table);
+};
+const cardOf = (title: string) => all('.rp-card').filter((card) => card.textContent!.startsWith(title));
+const REVIEW_PLACES: Record<keyof Review, { on: 'list' | 'record'; find: (r: Review) => HTMLElement[] }> = {
+  p1: { on: 'list', find: (r) => (r.p1 === 'on' ? all('.rp-pick :is(th, td):first-child') : all('.rp-list table')) },
+  p2: { on: 'record', find: (r) => (r.p2 === 'b' ? cardOf('Policies') : columnOf(cardOf('Policies')[0]?.querySelector('table'), 'Policy #')) },
+  p3: { on: 'list', find: (r) => (r.p3 === 'on' ? all('.rp-menu :is(th, td):last-child') : all('.rp-list table')) },
+  p4: { on: 'list', find: () => columnOf(all('.rp-list table')[0], 'Policies') },
+  p5: { on: 'record', find: (r) => (r.p5 === 'off' ? cardOf('Details') : all('[aria-label="Stage"]')) },
+  p6: { on: 'record', find: () => all('header').slice(0, 1) },
+  p7: { on: 'record', find: () => all('.rp-left') },
+  p8: { on: 'list', find: () => all('.rp-list thead') },
+  p9: { on: 'list', find: () => all('.rp-list tbody') },
+};
+const placeHash = (key: keyof Review) => {
+  if (REVIEW_PLACES[key].on === 'list') return '#/opportunities';
+  const open = opps.filter(live);
+  return `#/opportunities/${(open.find((o) => o.id === 'O-1042') ?? open[0])?.id ?? ''}`;
+};
+function outlinePlace(key: keyof Review, review: Review) {
+  document.querySelector('.rp-spot')?.remove();
+  const found = REVIEW_PLACES[key].find(review);
+  if (!found.length) return;
+  // A list opens at its top, with its headings; only a column may need panning to. A part of a record is brought to the middle.
+  if (REVIEW_PLACES[key].on === 'list') { document.querySelector('main')!.scrollTop = 0; if (found[0].tagName === 'TH') found[0].scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  else found[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+  // One box around everything found, kept inside the part of the page that is on screen.
+  const page = document.querySelector('main')!.getBoundingClientRect();
+  const boxes = found.map((e) => e.getBoundingClientRect());
+  const left = Math.max(page.left + 4, Math.min(...boxes.map((b) => b.left)) - 4), right = Math.min(page.right - 4, Math.max(...boxes.map((b) => b.right)) + 4);
+  const top = Math.max(page.top + 4, Math.min(...boxes.map((b) => b.top)) - 4), bottom = Math.min(page.bottom - 4, Math.max(...boxes.map((b) => b.bottom)) + 4);
+  const spot = document.createElement('div');
+  spot.className = 'rp-spot';
+  Object.assign(spot.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+  document.body.append(spot);
+  const done = () => { spot.remove(); clearTimeout(timer); removeEventListener('wheel', done); removeEventListener('pointerdown', done); removeEventListener('hashchange', done); };
+  const timer = setTimeout(done, 2500);
+  addEventListener('wheel', done); addEventListener('pointerdown', done); addEventListener('hashchange', done);
+}
 function ReviewSwitcher({ value, onChange }: { value: Review; onChange: (r: Review) => void }) {
   const changed = REVIEW_ROWS.filter((row) => value[row.key] !== REVIEW_DEFAULT[row.key]).length;
+  const [open, setOpen] = useState(false);
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="ghost" size="sm" className="text-gray-500">Review{changed ? ` (${changed} changed)` : ''}<ChevronDown className="ml-1 h-4 w-4" /></Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 p-3">
-        <div className="mb-2 text-xs text-gray-500">Design review: compare each proposal with the current prototype.</div>
+        <div className="mb-2 text-xs text-gray-500">Design review: compare each proposal with the current prototype. Click a name to see where it is.</div>
         <div className="flex flex-col gap-2">
           {REVIEW_ROWS.map((row) => (
             <div key={row.key} className="flex items-center justify-between gap-3 text-sm text-gray-900">
-              <span>{row.label}</span>
+              <a href={placeHash(row.key)} className="text-[color:var(--link)] underline underline-offset-2"
+                onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; setOpen(false); setTimeout(() => outlinePlace(row.key, value), 250); }}>{row.label}</a>
               <Select value={value[row.key]} onValueChange={(v) => onChange({ ...value, [row.key]: v })}>
                 <SelectTrigger aria-label={row.label} className="h-8 w-32"><SelectValue /></SelectTrigger>
                 <SelectContent>{row.options.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
@@ -1946,6 +1995,8 @@ function App() {
   const [{ app, id }, setRoute] = useState(route);
   const [review, setReview] = useState(readReview);
   const changeReview = (r: Review) => { writeReview(r); setReview(r); };
+  document.documentElement.toggleAttribute('data-p8', review.p8 === 'on'); // P8 and P9 are styling alone: see overrides.css
+  document.documentElement.toggleAttribute('data-p9', review.p9 === 'on');
   const [, setTick] = useState(0);
   rerender = () => setTick((t) => t + 1);
   // The assistant panel: open or closed from the top bar, and as wide as it is dragged (280 to 600, as in the app).

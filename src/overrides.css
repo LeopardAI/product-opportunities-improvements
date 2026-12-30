@@ -174,3 +174,19 @@
   .rp-has-left > .rp-left + div { grid-column: 1; grid-row: 1 / span 2; }
   .rp-has-left > .rp-left + div + div { grid-column: 2; grid-row: 2; }
 }
+
+/* P8 Table headings and links, as in the Figma Make prototype. Headings are the design system's "caption" text in grey capitals, on
+   white in a record's card too. A link to a record or a document is blue and always underlined, so it does not rely on colour. */
+:root { --link: #1e40af; }
+[data-p8] :is(.rp-list, .rp-card) th { font-size: 0.8125rem; line-height: 1.28125rem; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: #737373; }
+[data-p8] :is(.rp-list, .rp-card) th button { text-transform: inherit; letter-spacing: inherit; }
+[data-p8] .rp-card :is(thead, th) { background: var(--bg-primary); }
+[data-p8] .rp-held thead tr { --row: var(--bg-primary); }
+[data-p8] .rp-link { color: var(--link); text-decoration-line: underline; text-underline-offset: 2px; }
+
+/* P9 On the Opportunities list, the links are bold. */
+[data-p9] .rp-list[data-list='opportunities'] .rp-link { font-weight: 700; }
+
+/* Review menu only, not a proposal: the outline that shows for a moment where a proposal is. */
+.rp-spot { position: fixed; z-index: 40; border: 2px solid var(--link); border-radius: 0.75rem; background: rgb(30 64 175 / 0.06); pointer-events: none; animation: rp-spot 2500ms ease-in-out forwards; }
+@keyframes rp-spot { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }
