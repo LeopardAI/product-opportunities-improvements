@@ -120,3 +120,18 @@
 .rp-stages button:hover { background: #e5e7eb; color: #111827; }
 .rp-stages .rp-now button { cursor: default; font-weight: 600; color: var(--color-primary-foreground); background: rgb(var(--color-primary)); }
 .rp-stages button:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 3px; box-shadow: inset 0 0 0 2px #111827; }
+
+/* P6 The opportunity's heading: initials, name and buttons, with the summary under the name. On a narrow page (the assistant
+   open) the name is smaller and the summary takes the whole width, so its three parts stay on one line and Details stays up. */
+.rp-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0.75rem; row-gap: 0.5rem; align-items: start; }
+.rp-summary { grid-column: 2 / -1; min-width: 0; }
+@container (max-width: 640px) {
+  .rp-heading h2 { font-size: 1.25rem; line-height: 1.5rem; }
+  .rp-heading p { margin-top: 0; }
+  .rp-heading .rp-summary { grid-column: 1 / -1; }
+  .rp-heading .rp-summary dl { margin-left: -9px; }
+  .rp-heading .rp-summary dl > div { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .rp-heading .rp-summary dl > div:last-child { padding-right: 0; }
+  .rp-heading .rp-summary dd { font-size: 0.75rem; line-height: 1rem; }
+  .rp-heading .rp-summary dt + dd:not(.flex) { font-size: 0.875rem; line-height: 1.25rem; }
+}

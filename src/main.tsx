@@ -1,9 +1,9 @@
 // Record page prototype. The layout is the mock's; every visible part is the platform's own
 // design-system component, composed the way the apps compose it today. Data is made up.
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { cloneElement, createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, Building2, Check, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
+import { ArrowRight, Building2, Check, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X, Ellipsis, Mail, Phone } from 'lucide-react';
 import {
   ActionLink, ActionsMenu, ActivityTimeline, AssistantMark, Badge, ColumnSelectorPopover, FilterBuilder, SearchField, Breadcrumb, Button, Card, CardContent, CardHeader,
   CardTitle, Checkbox, DataTable, DatePicker, FileDropzone, FloatingPanel, IconButton, Input, Modal,
@@ -290,7 +290,7 @@ type DetailsExtra = { clone: (rec: never) => Record<string, unknown>; draw: (tar
 const deleteText = (n: number) => `${n === 1 ? 'It' : 'They'} will be removed from lists and from the records ${n === 1 ? 'it is' : 'they are'} linked to. Those other records are not changed.`;
 /** P3 The record a list's row menu asked to edit: its page opens with Details ready to type in, once. */
 let editNext = '';
-function DetailsCard({ rec, fields, more = [], title = 'Details', creating = false, bare = false, extra, onSaved = () => {} }: { rec: Record<string, unknown> & { id: string }; fields: Field[]; more?: FieldGroup[]; title?: string; creating?: boolean; bare?: boolean; extra?: DetailsExtra; onSaved?: () => void }) {
+function DetailsCard({ rec, fields, more = [], title = 'Details', creating = false, bare = false, extra, edit = 0, onSaved = () => {} }: { /** P6 Counts the presses of Edit in the page's header: each opens the card for typing. */ edit?: number; rec: Record<string, unknown> & { id: string }; fields: Field[]; more?: FieldGroup[]; title?: string; creating?: boolean; bare?: boolean; extra?: DetailsExtra; onSaved?: () => void }) {
   const [form, setForm] = useState<Record<string, unknown> | null>(() => (!creating && editNext === rec.id ? (extra ? extra.clone(rec as never) : { ...rec }) : null));
   useEffect(() => { editNext = ''; }, []);
   // Creating: the card is the form. It is open from the start and what is typed goes straight onto the draft.
@@ -299,6 +299,7 @@ function DetailsCard({ rec, fields, more = [], title = 'Details', creating = fal
   const editable = (fl: Field) => !fl.readonly || Boolean(fl.onCreate && (creating || !rec[fl.key]));
   // P5 The stage can also be moved from the stage bar while Details is open for typing: the form follows, so Save does not put it back.
   useEffect(() => setForm((f) => (f && f.stage !== rec.stage ? { ...f, stage: rec.stage } : f)), [rec.stage]);
+  useEffect(() => { if (edit) setForm((f) => f ?? (extra ? extra.clone(rec as never) : { ...rec })); }, [edit]);
   // The fields beyond the key ones, opened in place: closed, the card is the same short shape on every record.
   const [open, setOpen] = useState(false);
   const set = (k: string, v: unknown) => { if (creating) { rec[k] = v; rerender(); } else setForm({ ...form, [k]: v }); };
@@ -541,17 +542,18 @@ type Creating = { saveLabel: string; onSave: () => void; onCancel: () => void; d
  * typing, there is no Activity, and Cancel and Create are in the header. The dialog versions of the same
  * forms are PolicyDialog and PersonDialog: the same fields and information, laid out for a dialog.
  */
-function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, extra, docs, targets, creating, banner, children }: {
+function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, extra, docs, targets, creating, heading, banner, children }: {
   app: string; crumb: string; title: string; sub: string; noun: string; label: string; rec: { id: string; deleted?: boolean; created?: string; updated?: string };
-  fields: Field[]; more?: FieldGroup[]; extra?: DetailsExtra; docs: FileRow[]; targets: Target[]; creating?: Creating; /** P5 Shown under the header, across both columns. */ banner?: ReactNode; children: ReactNode;
+  fields: Field[]; more?: FieldGroup[]; extra?: DetailsExtra; docs: FileRow[]; targets: Target[]; creating?: Creating; /** P6 Replaces the header with the Figma Make one: this under it, the parts of the detail line, and whose initials. */ heading?: { initials: string; line: string; summary: ReactNode }; /** P5 Shown under the header, across both columns. */ banner?: ReactNode; children: ReactNode;
 }) {
   const [, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
   const [confirming, setConfirming] = useState(false);
+  const [edit, setEdit] = useState(0);
   const cards = (
     <div className="rp-cols">
       <div className="flex min-w-0 flex-col gap-4">
-        <DetailsCard rec={rec as never} fields={fields} more={more} extra={extra} creating={Boolean(creating)} onSaved={refresh} />
+        <DetailsCard rec={rec as never} fields={fields} more={more} extra={extra} creating={Boolean(creating)} edit={edit} onSaved={refresh} />
         {children}
       </div>
       <div className="flex min-w-0 flex-col gap-4"><SideColumn id={rec.id} docs={docs} targets={targets} created={rec.created} updated={rec.updated} showActivity={!creating} onChange={refresh} /></div>
@@ -560,16 +562,37 @@ function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, ex
   return (
     <div className="rp-page">
       <Breadcrumb items={[{ label: crumb, href: `#/${app}` }, { label: creating ? `New ${noun}` : label }]} />
-      <header className="flex items-start justify-between gap-4 pb-3 pt-2">
-        <div className="min-w-0">
-          <h2 className="text-xl font-semibold">{creating ? `New ${noun}` : title}</h2>
-          {creating ? null : <p className="text-sm text-gray-600">{sub}</p>}
-        </div>
-        {creating ? (
-          <span className="flex shrink-0 gap-2"><Button variant="outline" onClick={creating.onCancel}>Cancel</Button><Button onClick={creating.onSave}>{creating.saveLabel}</Button></span>
-        ) : <ActionsMenu items={[{ id: 'delete', label: 'Delete', onSelect: () => setConfirming(true) }]} />}
-      </header>
-      {creating ? null : banner}
+      {heading && !creating ? (
+        <>
+          <header className="rp-heading -mx-6 border-b border-gray-200 px-6 pb-5 pt-3">
+            <span aria-hidden className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-medium text-gray-900">{heading.initials || <Users className="h-5 w-5" />}</span>
+            <div className="min-w-0">
+              <h2 className="flex min-h-11 items-center text-3xl font-semibold leading-9 tracking-tight">{title}</h2>
+              <p className="mt-1 text-sm text-gray-600">{heading.line}</p>
+            </div>
+            <span className="flex min-h-11 shrink-0 items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setEdit((n) => n + 1)}><Pencil className="mr-1.5 h-4 w-4" aria-hidden />Edit</Button>
+              <IconMenu label={`More actions for ${noun} ${label}`} trigger={<IconButton variant="outline" className="h-8 w-8"><Ellipsis className="h-4 w-4" aria-hidden /></IconButton>}
+                items={[{ label: 'Delete', icon: Trash2, danger: true, run: () => setConfirming(true) }]} />
+            </span>
+            <div className="rp-summary">{heading.summary}</div>
+          </header>
+          <div className="-mx-6 mb-4 border-b border-gray-200 px-6 pt-4 empty:mb-0 empty:h-4 empty:border-0 empty:p-0">{banner}</div>
+        </>
+      ) : (
+        <>
+          <header className="flex items-start justify-between gap-4 pb-3 pt-2">
+            <div className="min-w-0">
+              <h2 className="text-xl font-semibold">{creating ? `New ${noun}` : title}</h2>
+              {creating ? null : <p className="text-sm text-gray-600">{sub}</p>}
+            </div>
+            {creating ? (
+              <span className="flex shrink-0 gap-2"><Button variant="outline" onClick={creating.onCancel}>Cancel</Button><Button onClick={creating.onSave}>{creating.saveLabel}</Button></span>
+            ) : <ActionsMenu items={[{ id: 'delete', label: 'Delete', onSelect: () => setConfirming(true) }]} />}
+          </header>
+          {creating ? null : banner}
+        </>
+      )}
       {cards}
       <Modal open={confirming} onOpenChange={setConfirming} size="sm" title={`Delete ${noun} ${label}?`}
         description={deleteText(1)}
@@ -1251,7 +1274,52 @@ function StageBar({ o }: { o: Opp }) {
   );
 }
 
+/** The first and last initials of a name (EW). */
+const initialsOf = (name: string) => { const n = name.trim().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n.length > 1 ? n[n.length - 1][0] : '')).toUpperCase() : ''; };
+/**
+ * P6 An opportunity at a glance, in its header as in the Figma Make prototype: the face amount of its policies together,
+ * each policy's amount and carrier (three at most), and how to reach the first insured. To read only.
+ */
+function OppSummary({ o }: { o: Opp }) {
+  const pols = o.policyIds.map(policy);
+  const total = pols.reduce((n, p) => n + (p.face || 0), 0);
+  const first = oppInsureds(o)[0];
+  const phone = first && phoneOf(person(first));
+  const email = first && emailOf(person(first));
+  const item = 'min-w-0 border-l border-gray-200 px-4';
+  const term = 'text-xs font-medium text-gray-600';
+  // Each part draws a rule at its left; the first on every line is cut off by the box, so it wraps cleanly.
+  return (
+    <div className="overflow-hidden">
+      <dl className="-ml-[17px] flex flex-wrap gap-y-2">
+        <div className={item}>
+          <dt className={term}>Combined Face</dt>
+          <dd className="tabular-nums text-gray-900">{total ? money(total) : DASH}</dd>
+        </div>
+        <div className={item}>
+          <dt className={term}>Policies</dt>
+          <dd className="text-gray-900">{plural(pols.length, 'policy', 'policies')}</dd>
+          {pols.slice(0, 3).map((p) => <dd key={p.id} className="text-xs tabular-nums text-gray-600">{p.face ? money(p.face) : 'No face amount'} | {p.carrier || 'No carrier'}</dd>)}
+          {pols.length > 3 ? <dd className="text-xs text-gray-600">+{pols.length - 3} more</dd> : null}
+        </div>
+        <div className={item}>
+          <dt className={term}>Contact</dt>
+          {phone ? <dd className="flex items-center gap-1.5 text-sm tabular-nums text-gray-600"><Phone className="h-3 w-3 shrink-0" aria-label="Phone:" />{phone}</dd> : null}
+          {email ? <dd className="flex min-w-0 items-center gap-1.5 text-sm text-gray-600"><Mail className="h-3 w-3 shrink-0" aria-label="Email:" /><span className="truncate">{email}</span></dd> : null}
+          {phone || email ? null : <dd className="text-sm text-gray-600">No contact details</dd>}
+        </div>
+      </dl>
+    </div>
+  );
+}
+
 function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
+  const lead = oppInsureds(o)[0];
+  const heading = useReview().p6 === 'on' ? {
+    initials: lead ? initialsOf(person(lead).name) : '',
+    line: [`Opportunity ${o.id}`, o.policyIds.some((id) => policy(id).survivorship) && 'Survivorship', o.source].filter(Boolean).join(' · '),
+    summary: <OppSummary o={o} />,
+  } : undefined;
   const pols = o.policyIds.map(policy);
   const onIt = (o.orgs ??= []);
   const docs = docsOn(o.files, 'This opportunity', pols, oppPeople(o).map((r) => r.id), [...new Set(onIt.map((r) => r[0]))]);
@@ -1271,7 +1339,7 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
   const said = (text: string) => { if (!creating) log(o.id, text); else rerender(); };
   const addPolicy = (p: Policy) => { o.policyIds.push(p.id); said(`added policy ${p.number || p.carrier || 'with no number'}`); setPolicyForm(null); };
   return (
-    <RecordPage app="opportunities" crumb="Opportunities" title={oppTitle(o)} sub={`Opportunity ${o.id}`} noun="opportunity" label={o.id} rec={o} fields={OPP_FIELDS} docs={docs} creating={creating} banner={<StageBar o={o} />}
+    <RecordPage app="opportunities" crumb="Opportunities" title={oppTitle(o)} sub={`Opportunity ${o.id}`} noun="opportunity" label={o.id} rec={o} fields={OPP_FIELDS} docs={docs} creating={creating} heading={heading} banner={<StageBar o={o} />}
       targets={[{ key: o.id, kind: 'opportunity', label: 'This opportunity', files: o.files }, ...pols.map((x) => policyTarget(x)), ...oppPeople(o).map((r) => personTarget(person(r.id))), ...[...new Set(onIt.map((r) => r[0]))].map((id) => orgTarget(org(id)))]}>
       <SectionCard<Policy> title="Policies" count={plural(pols.length, 'policy', 'policies')} action={{ label: 'Add policy', icon: CirclePlus, onClick: () => setPolicyForm({ p: null }) }} rows={pols} empty="No policies on this opportunity yet."
         columns={[
@@ -1496,32 +1564,39 @@ const pickCell = ({ row }: { row: { original: { id: string } } }) => <PickOne id
  * P3 The menu at the end of a list row. The platform's Actions menu is this menu under a labelled button; it has
  * no icon-only trigger, divider or red item, so this draws them, with the same surface, items and keys.
  */
-function RowMenu({ id }: { id: string }) {
-  const { edit, remove, noun } = useContext(PickContext)!;
+type MenuItem = { label: string; icon: typeof Pencil; run: () => void; /** Red, below a divider. */ danger?: boolean };
+function IconMenu({ label, trigger, items }: { label: string; trigger: ReactElement; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const onKeyDown = (e: { key: string; preventDefault: () => void }) => {
-    const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])];
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at <= 0 ? items.length - 1 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+    const all = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at <= 0 ? all.length - 1 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
     if (to < 0) return;
-    e.preventDefault(); items[to].focus();
+    e.preventDefault(); all[to].focus();
   };
   const item = 'relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-gray-100 focus:bg-gray-100';
-  const choose = (run: (id: string) => void) => () => { setOpen(false); run(id); };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <IconButton size="sm" variant="ghost" aria-haspopup="menu" aria-label={`Actions for ${noun} ${id}`}><EllipsisVertical className="h-4 w-4" aria-hidden /></IconButton>
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{cloneElement(trigger, { 'aria-haspopup': 'menu', 'aria-label': label })}</PopoverTrigger>
       <PopoverContent align="end" className="w-40 overflow-hidden rounded-md border border-gray-200 bg-white p-0 shadow-md outline-none" onKeyDown={onKeyDown} onOpenAutoFocus={(e) => { e.preventDefault(); menu.current?.focus(); }}>
-        <div ref={menu} role="menu" aria-label={`Actions for ${noun} ${id}`} tabIndex={-1} className="flex flex-col p-1 outline-none">
-          <button type="button" role="menuitem" tabIndex={-1} className={item} onClick={choose(edit)}><Pencil className="mr-2 h-4 w-4" aria-hidden />Edit</button>
-          <div role="separator" className="-mx-1 my-1 h-px bg-gray-200" />
-          <button type="button" role="menuitem" tabIndex={-1} className={`${item} text-danger`} onClick={choose(remove)}><Trash2 className="mr-2 h-4 w-4" aria-hidden />Delete</button>
+        <div ref={menu} role="menu" aria-label={label} tabIndex={-1} className="flex flex-col p-1 outline-none">
+          {items.map((x, i) => (
+            <Fragment key={x.label}>
+              {x.danger && i ? <div role="separator" className="-mx-1 my-1 h-px bg-gray-200" /> : null}
+              <button type="button" role="menuitem" tabIndex={-1} className={`${item} ${x.danger ? 'text-danger' : ''}`} onClick={() => { setOpen(false); x.run(); }}><x.icon className="mr-2 h-4 w-4" aria-hidden />{x.label}</button>
+            </Fragment>
+          ))}
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+function RowMenu({ id }: { id: string }) {
+  const { edit, remove, noun } = useContext(PickContext)!;
+  return (
+    <IconMenu label={`Actions for ${noun} ${id}`} trigger={<IconButton size="sm" variant="ghost"><EllipsisVertical className="h-4 w-4" aria-hidden /></IconButton>}
+      items={[{ label: 'Edit', icon: Pencil, run: () => edit(id) }, { label: 'Delete', icon: Trash2, danger: true, run: () => remove(id) }]} />
   );
 }
 /**
@@ -1743,14 +1818,15 @@ const APPS = [
 // Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
 // while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
 // Not part of any proposal: leave this section out when a chosen option is handed over.
-type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b' };
-const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a' };
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b'; p6: 'on' | 'off' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a', p6: 'on' };
 const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
   { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
   { key: 'p3', label: 'P3 Row menu on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p4', label: 'P4 Policies column', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p5', label: 'P5 Stage on an opportunity', options: [['off', 'Current'], ['a', 'P5a Arrows'], ['b', 'P5b Line']] },
+  { key: 'p6', label: 'P6 Opportunity heading', options: [['off', 'Current'], ['on', 'Proposed']] },
 ];
 function readReview(): Review {
   const q = new URLSearchParams(location.search);
