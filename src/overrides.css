@@ -76,6 +76,23 @@
 .rp-menu :has(> table)::after { left: calc(var(--held-right) - 8px); margin-top: calc(-1 * var(--held-height)); background: linear-gradient(to left, rgb(0 0 0 / 0.08), transparent); }
 .rp-list[data-under-left] :has(> table)::before, .rp-menu[data-under-right] :has(> table)::after { opacity: 1; }
 
+/* P3 The same on a table in a record's card: one edge down the table beside each held column, only while columns are
+   hidden beneath it, in place of a shadow on every cell. */
+.rp-held thead tr { --row: #f1f2f4; }
+.rp-held tbody tr { --row: var(--bg-primary); }
+.rp-held tbody tr:hover { --row: var(--bg-secondary); }
+.rp-card .rp-held tr:hover td:first-child, .rp-float .rp-held tr:hover td:last-child { background: var(--row); }
+.rp-held tbody :is(tr, td) { transition: none; }
+.rp-card .rp-held td:first-child { box-shadow: none; }
+.rp-float .rp-held :is(td, th):last-child { box-shadow: 2px 0 0 var(--row); }
+.rp-held :is(td, th):first-child::after, .rp-float .rp-held :is(td, th):last-child::after { content: ''; position: absolute; top: 0; bottom: 0; width: 18px; pointer-events: none; }
+.rp-held :is(td, th):first-child::after { left: calc(100% - 2px); background: linear-gradient(to right, var(--row) 8px, transparent); }
+.rp-float .rp-held :is(td, th):last-child::after { right: calc(100% - 2px); background: linear-gradient(to left, var(--row) 8px, transparent); }
+.rp-held :has(> table)::before, .rp-float .rp-held :has(> table)::after { content: ''; display: block; position: sticky; z-index: 2; width: 8px; height: var(--held-height); pointer-events: none; opacity: 0; transition: opacity 150ms; }
+.rp-held :has(> table)::before { left: var(--held-left); margin-bottom: calc(-1 * var(--held-height)); background: linear-gradient(to right, rgb(0 0 0 / 0.08), transparent); }
+.rp-float .rp-held :has(> table)::after { left: calc(var(--held-right) - 8px); margin-top: calc(-1 * var(--held-height)); background: linear-gradient(to left, rgb(0 0 0 / 0.08), transparent); }
+.rp-held[data-under-left] :has(> table)::before, .rp-float .rp-held[data-under-right] :has(> table)::after { opacity: 1; }
+
 /* C21 One form style inside a dialog. Every label is the small grey one the record cards use, and every
    text box and dropdown is 32px tall, whichever component drew it. */
 .rp-label, .rp-form label.text-sm.font-medium, .rp-form span.text-sm.font-medium.text-gray-700 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: #6b7280; }
@@ -109,8 +126,10 @@
 @media (prefers-reduced-motion: reduce) { .rp-panel-in > section, .rp-panel-out > section { animation: none; } }
 
 /* P5a The stage arrows, as in the Figma Make prototype: each stage points into the next, and the current one is the only
-   one in colour and the widest. They pan sideways when the page is too narrow for them. */
-.rp-stages { display: flex; min-width: 0; flex: 1; overflow-x: auto; }
+   one in colour and the widest. They pan sideways when the page is too narrow for them, with no
+   scrollbar, which would lie over the arrows: the one cut off at the edge says there are more. */
+.rp-stages { display: flex; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.rp-stages::-webkit-scrollbar { display: none; }
 .rp-stages li { flex: 1 0 7.5rem; }
 .rp-stages li + li { margin-left: -6px; }
 .rp-stages li.rp-now { flex: 1.6 0 9rem; }

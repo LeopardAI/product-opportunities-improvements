@@ -187,6 +187,11 @@ function RecordCard({ title, count, action, flush = false, className = '', child
     </Card>
   );
 }
+/** P3 A table in a record's card, with the list tables' shadows beside its held columns. */
+function HeldTable({ children }: { children: ReactNode }) {
+  const held = useHeldShadows();
+  return <div {...held} className={useReview().p3 === 'on' ? 'rp-held' : ''}>{children}</div>;
+}
 /** A section of the record: the card every section of the Opportunities app wears today. */
 function SectionCard<T>({ title, count, action, columns, rows, empty, minWidth, pinned, rowId, showAll = false }: {
   minWidth?: number; pinned?: string[]; rowId?: (row: T) => string; showAll?: boolean; title: string; count: string; action?: { label: string; icon: typeof CirclePlus; onClick?: () => void }; columns: ColumnDef<T, unknown>[]; rows: T[]; empty: string;
@@ -195,7 +200,7 @@ function SectionCard<T>({ title, count, action, columns, rows, empty, minWidth, 
   const shown = all || showAll ? rows : rows.slice(0, 5);
   return (
     <RecordCard flush className={columns.at(-1)?.id === 'actions' ? 'rp-float' : ''} title={title} count={count} action={action ? <ActionLink icon={action.icon} title={action.onClick ? undefined : NOT_YET} onClick={action.onClick} className="px-0">{action.label}</ActionLink> : null}>
-      {rows.length === 0 ? <p className="px-4 py-3 text-sm text-gray-500">{empty}</p> : <DataTable columns={columns} data={shown} minWidth={minWidth} pinnedColumns={pinned} getRowTestId={rowId && ((r) => rowId(r))} />}
+      {rows.length === 0 ? <p className="px-4 py-3 text-sm text-gray-500">{empty}</p> : <HeldTable><DataTable columns={columns} data={shown} minWidth={minWidth} pinnedColumns={pinned} getRowTestId={rowId && ((r) => rowId(r))} /></HeldTable>}
       {rows.length > 5 && !showAll ? (
         <div className="border-t border-gray-200 px-2 py-1">
           <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</Button>
@@ -1283,7 +1288,8 @@ const initialsOf = (name: string) => { const n = name.trim().split(/\s+/).filter
 function OppSummary({ o }: { o: Opp }) {
   const pols = o.policyIds.map(policy);
   const total = pols.reduce((n, p) => n + (p.face || 0), 0);
-  const first = oppInsureds(o)[0];
+  const insureds = oppInsureds(o);
+  const first = insureds[0];
   const phone = first && phoneOf(person(first));
   const email = first && emailOf(person(first));
   const item = 'min-w-0 border-l border-gray-200 px-4';
@@ -1303,7 +1309,8 @@ function OppSummary({ o }: { o: Opp }) {
           {pols.length > 3 ? <dd className="text-xs text-gray-600">+{pols.length - 3} more</dd> : null}
         </div>
         <div className={item}>
-          <dt className={term}>Contact</dt>
+          {/* With more than one insured, whose phone and email these are. */}
+          <dt className={`${term} truncate`}>Contact{insureds.length > 1 ? ` · ${person(first).name}` : ''}</dt>
           {phone ? <dd className="flex items-center gap-1.5 text-sm tabular-nums text-gray-600"><Phone className="h-3 w-3 shrink-0" aria-label="Phone:" />{phone}</dd> : null}
           {email ? <dd className="flex min-w-0 items-center gap-1.5 text-sm text-gray-600"><Mail className="h-3 w-3 shrink-0" aria-label="Email:" /><span className="truncate">{email}</span></dd> : null}
           {phone || email ? null : <dd className="text-sm text-gray-600">No contact details</dd>}
