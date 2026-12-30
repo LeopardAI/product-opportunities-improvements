@@ -154,3 +154,12 @@
   .rp-heading .rp-summary dd { font-size: 0.75rem; line-height: 1rem; }
   .rp-heading .rp-summary dt + dd:not(.flex) { font-size: 0.875rem; line-height: 1.25rem; }
 }
+
+/* P7 "What's left", as in the Figma Make prototype: a box with a pale yellow header at the top of the narrow column. In one column (the
+   assistant open) it comes first, above Details, so it is not far down the page. */
+@container (min-width: 900px) {
+  .rp-has-left { grid-template-rows: auto 1fr; }
+  .rp-has-left > .rp-left { grid-column: 2; grid-row: 1; }
+  .rp-has-left > .rp-left + div { grid-column: 1; grid-row: 1 / span 2; }
+  .rp-has-left > .rp-left + div + div { grid-column: 2; grid-row: 2; }
+}

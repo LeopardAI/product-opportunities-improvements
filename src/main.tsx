@@ -3,7 +3,7 @@
 import { cloneElement, createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, Building2, Check, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X, Ellipsis, Mail, Phone } from 'lucide-react';
+import { ArrowRight, Building2, Check, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X, Ellipsis, Mail, Phone, TriangleAlert } from 'lucide-react';
 import {
   ActionLink, ActionsMenu, ActivityTimeline, AssistantMark, Badge, ColumnSelectorPopover, FilterBuilder, SearchField, Breadcrumb, Button, Card, CardContent, CardHeader,
   CardTitle, Checkbox, DataTable, DatePicker, FileDropzone, FloatingPanel, IconButton, Input, Modal,
@@ -377,11 +377,12 @@ const needOf = (type: string) => DOC_TYPES.find((t) => t.type === type)?.needs;
 const allowed = (type: string, targets: Target[]) => (needOf(type) ? targets.filter((t) => t.kind === needOf(type)) : targets);
 
 type UploadRow = { name: string; type: string; to: string };
+type Want = { type: string; to: string };
 const uploadsReady = (rows: UploadRow[]) => rows.every((r) => r.type && r.to);
 const commitUploads = (rows: UploadRow[], targets: Target[]) => rows.forEach((r) => targets.find((t) => t.key === r.to)!.files.push({ name: r.name, kind: r.type, uploaded: today() }));
 
 /** Each file to upload is given a type and the record it is attached to; the type decides which records it can be. */
-function UploadFields({ targets, rows, setRows, compact = false }: { targets: Target[]; rows: UploadRow[]; setRows: (rows: UploadRow[]) => void; compact?: boolean }) {
+function UploadFields({ targets, rows, setRows, compact = false, want }: { /** P7 The type and record a new file starts with, when it is uploaded to fill a gap. */ want?: Want; targets: Target[]; rows: UploadRow[]; setRows: (rows: UploadRow[]) => void; compact?: boolean }) {
   const patch = (i: number, change: Partial<UploadRow>) => setRows(rows.map((r, n) => {
     if (n !== i) return r;
     const next = { ...r, ...change };
@@ -391,7 +392,7 @@ function UploadFields({ targets, rows, setRows, compact = false }: { targets: Ta
   }));
   return (
     <>
-      <FileDropzone className={compact ? 'rp-drop' : ''} label="Drop files here, or click to choose" hint={compact ? undefined : 'Several at once is fine'} onFiles={(files) => setRows([...rows, ...files.map((x) => ({ name: x.name, type: '', to: '' }))])} />
+      <FileDropzone className={compact ? 'rp-drop' : ''} label="Drop files here, or click to choose" hint={compact ? undefined : 'Several at once is fine'} onFiles={(files) => setRows([...rows, ...files.map((x) => ({ name: x.name, type: want?.type ?? '', to: want?.to ?? '' }))])} />
       {rows.length ? (
         <ul className="mt-3 flex flex-col gap-3">
           {rows.map((r, i) => {
@@ -435,7 +436,7 @@ function UploadFields({ targets, rows, setRows, compact = false }: { targets: Ta
 }
 
 /** Upload from a record's Documents card. */
-function UploadDialog({ targets, onDone }: { targets: Target[]; onDone: () => void }) {
+function UploadDialog({ targets, onDone, want }: { targets: Target[]; onDone: () => void; want?: Want }) {
   const [rows, setRows] = useState<UploadRow[]>([]);
   const upload = () => {
     commitUploads(rows, targets);
@@ -443,9 +444,10 @@ function UploadDialog({ targets, onDone }: { targets: Target[]; onDone: () => vo
     onDone();
   };
   return (
-    <PageDialog title="Upload documents" onClose={onDone}
+    <PageDialog title={want ? `Upload ${want.type === 'LE report' ? want.type : want.type.toLowerCase()}` : 'Upload documents'} onClose={onDone}
       dirty={rows.length > 0} footer={<><Button disabled={rows.length === 0 || !uploadsReady(rows)} onClick={upload}>{rows.length > 1 ? `Upload ${rows.length} documents` : 'Upload'}</Button></>}>
-      <UploadFields targets={targets} rows={rows} setRows={setRows} />
+      {want ? <p className="mb-3 text-sm text-gray-600">For: {targets.find((t) => t.key === want.to)?.label}</p> : null}
+      <UploadFields targets={targets} rows={rows} setRows={setRows} want={want} />
     </PageDialog>
   );
 }
@@ -547,16 +549,18 @@ type Creating = { saveLabel: string; onSave: () => void; onCancel: () => void; d
  * typing, there is no Activity, and Cancel and Create are in the header. The dialog versions of the same
  * forms are PolicyDialog and PersonDialog: the same fields and information, laid out for a dialog.
  */
-function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, extra, docs, targets, creating, heading, banner, children }: {
+function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, extra, docs, targets, creating, heading, banner, left, children }: {
   app: string; crumb: string; title: string; sub: string; noun: string; label: string; rec: { id: string; deleted?: boolean; created?: string; updated?: string };
-  fields: Field[]; more?: FieldGroup[]; extra?: DetailsExtra; docs: FileRow[]; targets: Target[]; creating?: Creating; /** P6 Replaces the header with the Figma Make one: this under it, the parts of the detail line, and whose initials. */ heading?: { initials: string; line: string; summary: ReactNode }; /** P5 Shown under the header, across both columns. */ banner?: ReactNode; children: ReactNode;
+  fields: Field[]; more?: FieldGroup[]; extra?: DetailsExtra; docs: FileRow[]; targets: Target[]; creating?: Creating; /** P6 Replaces the header with the Figma Make one: this under it, the parts of the detail line, and whose initials. */ heading?: { initials: string; line: string; summary: ReactNode }; /** P5 Shown under the header, across both columns. */ banner?: ReactNode; /** P7 What is left to do, at the top of the narrow column; given how to open Details for typing. */ left?: (edit: () => void) => ReactNode; children: ReactNode;
 }) {
   const [, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
   const [confirming, setConfirming] = useState(false);
   const [edit, setEdit] = useState(0);
+  const todo = creating ? null : left?.(() => setEdit((n) => n + 1));
   const cards = (
-    <div className="rp-cols">
+    <div className={`rp-cols ${todo ? 'rp-has-left' : ''}`}>
+      {todo}
       <div className="flex min-w-0 flex-col gap-4">
         <DetailsCard rec={rec as never} fields={fields} more={more} extra={extra} creating={Boolean(creating)} edit={edit} onSaved={refresh} />
         {children}
@@ -1279,6 +1283,48 @@ function StageBar({ o }: { o: Opp }) {
   );
 }
 
+/**
+ * P7 What is still missing on an opportunity, in the look of the Figma Make "What's left" box, with a link on each line
+ * to where it is put right. Nothing here stops a stage from being changed. The checks are Make's, for the data there is
+ * here; an illustration is looked for on each policy, and an LE report and medical records on each insured.
+ */
+type Gap = { key: string; text: string; on?: string; action: string; run: () => void };
+const GATED = ['Offer', 'Closing Package', 'Funded'];
+function gapsOf(o: Opp, does: { edit: () => void; addPolicy: () => void; upload: (w: Want) => void }): Gap[] {
+  const has = (files: FileRow[] | undefined, type: string) => (files ?? []).some((d) => d.kind === type);
+  const file = (type: string, to: string, on?: string): Gap => ({ key: `${type}-${to}`, text: `${type} not uploaded`, on, action: 'Upload', run: () => does.upload({ type, to }) });
+  return [
+    ...(o.policyIds.length ? [] : [{ key: 'policy', text: 'No policy linked', action: 'Add', run: does.addPolicy }]),
+    ...(o.source ? [] : [{ key: 'source', text: 'Source not set', action: 'Edit', run: does.edit }]),
+    ...(o.type ? [] : [{ key: 'type', text: 'Transaction type not set', action: 'Edit', run: does.edit }]),
+    ...(has(o.files, 'Authorization') ? [] : [file('Authorization', o.id)]),
+    ...o.policyIds.map(policy).filter((p) => !has(p.files, 'Illustration')).map((p) => file('Illustration', p.id, policyTarget(p).label)),
+    ...oppInsureds(o).map(person).flatMap((x) => ['LE report', 'Medical records'].filter((t) => !has(x.files, t)).map((t) => file(t, x.id, x.name))),
+  ];
+}
+function WhatsLeft({ o, gaps }: { o: Opp; gaps: Gap[] }) {
+  const [all, setAll] = useState(false);
+  const next = PATH.slice(PATH.findIndex((x) => x === o.stage) + 1).find((x) => GATED.includes(x));
+  return (
+    <section aria-label="What's left" tabIndex={-1} className="rp-left overflow-hidden rounded-xl border border-warning bg-white outline-none">
+      <div className="flex min-h-10 items-center gap-2 border-b border-warning/60 bg-warning-50 px-4 py-2">
+        <TriangleAlert className="h-4 w-4 shrink-0 text-warning-700" aria-hidden />
+        <h3 className="text-sm font-medium text-gray-900">What's left</h3>
+        <span className="text-xs text-gray-600">{gaps.length} open{next ? ` · before ${next}` : ''}</span>
+      </div>
+      <ul className="divide-y divide-gray-200 px-4 text-sm text-gray-900">
+        {(all ? gaps : gaps.slice(0, 5)).map((g) => (
+          <li key={g.key} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0">{g.text}{g.on ? <span className="block text-xs text-gray-600">{g.on}</span> : null}</span>
+            <Button variant="outline" size="sm" data-gap={g.key} aria-label={`${g.action}: ${g.text}${g.on ? `, ${g.on}` : ''}`} className="h-7 min-w-16 shrink-0 border-gray-400 px-2.5" onClick={g.run}>{g.action}</Button>
+          </li>
+        ))}
+      </ul>
+      {gaps.length > 5 ? <div className="border-t border-gray-200 px-2 py-1"><Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${gaps.length}`}</Button></div> : null}
+    </section>
+  );
+}
+
 /** The first and last initials of a name (EW). */
 const initialsOf = (name: string) => { const n = name.trim().split(/\s+/).filter(Boolean); return n.length ? (n[0][0] + (n.length > 1 ? n[n.length - 1][0] : '')).toUpperCase() : ''; };
 /**
@@ -1344,10 +1390,23 @@ function OppRecord({ o, creating }: { o: Opp; creating?: Creating }) {
   // While the opportunity is still being created there is nothing to confirm: the row just goes.
   const remove = (r: Removal) => (creating ? r.run() : setRemoval(r));
   const said = (text: string) => { if (!creating) log(o.id, text); else rerender(); };
+  const targets: Target[] = [{ key: o.id, kind: 'opportunity', label: 'This opportunity', files: o.files }, ...pols.map((x) => policyTarget(x)), ...oppPeople(o).map((r) => personTarget(person(r.id))), ...[...new Set(onIt.map((r) => r[0]))].map((id) => orgTarget(org(id)))];
+  // P7 The document being uploaded to fill a gap. Afterwards the keyboard goes back to its line, or to the box once the line is gone.
+  const [want, setWant] = useState<Want | null>(null);
+  const uploaded = () => {
+    const key = want ? `${want.type}-${want.to}` : '';
+    flushSync(() => setWant(null));
+    (document.querySelector<HTMLElement>(`[data-gap="${key}"]`) ?? document.querySelector<HTMLElement>('.rp-left'))?.focus();
+  };
+  const showLeft = useReview().p7 === 'on' && !['Funded', 'Declined'].includes(o.stage);
+  const left = (edit: () => void) => {
+    const gaps = showLeft ? gapsOf(o, { edit, addPolicy: () => setPolicyForm({ p: null }), upload: setWant }) : [];
+    return gaps.length ? <WhatsLeft o={o} gaps={gaps} /> : null;
+  };
   const addPolicy = (p: Policy) => { o.policyIds.push(p.id); said(`added policy ${p.number || p.carrier || 'with no number'}`); setPolicyForm(null); };
   return (
-    <RecordPage app="opportunities" crumb="Opportunities" title={oppTitle(o)} sub={`Opportunity ${o.id}`} noun="opportunity" label={o.id} rec={o} fields={OPP_FIELDS} docs={docs} creating={creating} heading={heading} banner={<StageBar o={o} />}
-      targets={[{ key: o.id, kind: 'opportunity', label: 'This opportunity', files: o.files }, ...pols.map((x) => policyTarget(x)), ...oppPeople(o).map((r) => personTarget(person(r.id))), ...[...new Set(onIt.map((r) => r[0]))].map((id) => orgTarget(org(id)))]}>
+    <RecordPage app="opportunities" crumb="Opportunities" title={oppTitle(o)} sub={`Opportunity ${o.id}`} noun="opportunity" label={o.id} rec={o} fields={OPP_FIELDS} docs={docs} creating={creating} heading={heading} banner={<StageBar o={o} />} left={left} targets={targets}>
+      {want ? <UploadDialog targets={targets} want={want} onDone={uploaded} /> : null}
       <SectionCard<Policy> title="Policies" count={plural(pols.length, 'policy', 'policies')} action={{ label: 'Add policy', icon: CirclePlus, onClick: () => setPolicyForm({ p: null }) }} rows={pols} empty="No policies on this opportunity yet."
         columns={[
           { id: 'carrier', header: 'Carrier', cell: ({ row }) => row.original.carrier || DASH },
@@ -1825,8 +1884,8 @@ const APPS = [
 // Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
 // while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
 // Not part of any proposal: leave this section out when a chosen option is handed over.
-type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b'; p6: 'on' | 'off' };
-const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a', p6: 'on' };
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off'; p4: 'on' | 'off'; p5: 'off' | 'a' | 'b'; p6: 'on' | 'off'; p7: 'on' | 'off' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on', p4: 'on', p5: 'a', p6: 'on', p7: 'on' };
 const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
   { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
@@ -1834,6 +1893,7 @@ const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string]
   { key: 'p4', label: 'P4 Policies column', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p5', label: 'P5 Stage on an opportunity', options: [['off', 'Current'], ['a', 'P5a Arrows'], ['b', 'P5b Line']] },
   { key: 'p6', label: 'P6 Opportunity heading', options: [['off', 'Current'], ['on', 'Proposed']] },
+  { key: 'p7', label: "P7 What's left", options: [['off', 'Current'], ['on', 'Proposed']] },
 ];
 function readReview(): Review {
   const q = new URLSearchParams(location.search);
