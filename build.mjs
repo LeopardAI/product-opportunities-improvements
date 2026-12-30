@@ -2,14 +2,15 @@
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = '/Users/justinbernegger/Documents/code/leopard-platform';
+// The leopard-platform checkout: LEOPARD_REPO if set, else a sibling folder next to this one.
+const REPO = process.env.LEOPARD_REPO || resolve(HERE, '../leopard-platform');
 const esbuild = createRequire(REPO + '/package.json')('esbuild');
 const js = await esbuild.build({
   entryPoints: [HERE + '/src/main.tsx'], bundle: true, write: false, format: 'iife', minify: true, jsx: 'automatic',
-  nodePaths: [REPO + '/node_modules'], define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.svg': 'dataurl' },
+  nodePaths: [REPO + '/node_modules'], define: { 'process.env.NODE_ENV': '"production"' }, alias: { '@shell': REPO + '/apps/shell' }, loader: { '.svg': 'dataurl' },
   logLevel: 'warning',
   // The shell's real chat panel, with the few things that need a backend swapped for stand-ins.
   plugins: [{ name: 'chat-stubs', setup(build) {

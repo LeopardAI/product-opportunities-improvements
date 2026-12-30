@@ -10,8 +10,8 @@ import {
   NavItem, NoteBody, NoteComposer, NoteThread, Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger,
   SelectValue, TitleCount, Tooltip, type ColumnDef, type ColumnDefinition, type QueryClause, type QueryGroup,
 } from '@leopard/design-system';
-import { ChatPanel } from '/Users/justinbernegger/Documents/code/leopard-platform/apps/shell/components/chat/chat-panel';
-import logo from '/Users/justinbernegger/Documents/code/leopard-platform/apps/shell/public/images/376_4C_COVENTRY_wTag-White.svg';
+import { ChatPanel } from '@shell/components/chat/chat-panel';
+import logo from '@shell/public/images/376_4C_COVENTRY_wTag-White.svg';
 
 // ---------- made-up data ----------
 type Doc = { type: 'doc'; content: unknown[] };
