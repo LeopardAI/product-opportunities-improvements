@@ -19,7 +19,11 @@ const js = await esbuild.build({
   } }],
 });
 execFileSync(REPO + '/node_modules/.bin/tailwindcss', ['-c', HERE + '/tailwind.config.cjs', '-i', REPO + '/apps/shell/app/globals.css', '-o', HERE + '/.out.css', '--minify'], { cwd: REPO + '/apps/shell', stdio: 'inherit' });
-const css = readFileSync(HERE + '/.out.css', 'utf8') + readFileSync(HERE + '/src/overrides.css', 'utf8');
+// THEME=figma: the Figma design system's tokens on top (src/figma/), written to index-figma.html.
+const FIGMA = process.env.THEME === 'figma';
+const css = readFileSync(HERE + '/.out.css', 'utf8') + readFileSync(HERE + '/src/overrides.css', 'utf8') + (FIGMA ? readFileSync(HERE + '/src/figma/tokens.css', 'utf8') : '');
+const OUT = FIGMA ? 'index-figma.html' : 'index.html';
+const font = FIGMA ? '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">' : '';
 const code = js.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
-writeFileSync(HERE + '/index.html', `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Record page prototype</title><style>${css}</style></head><body><div id="root" style="height:100%"></div><script>${code}</script></body></html>`);
-console.log('built index.html', Math.round((css.length + code.length) / 1024) + ' KB');
+writeFileSync(HERE + '/' + OUT, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Record page prototype${FIGMA ? ' (Figma tokens)' : ''}</title>${font}<style>${css}</style></head><body><div id="root" style="height:100%"></div><script>${code}</script></body></html>`);
+console.log('built ' + OUT, Math.round((css.length + code.length) / 1024) + ' KB');

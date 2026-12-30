@@ -19,6 +19,14 @@ That checkout needs its `node_modules` installed. Import shell code as `@shell/.
 
 Preview: open `index.html` directly, or the `prototype` server in `.claude/launch.json`.
 
+`THEME=figma node build.mjs` writes `index-figma.html` instead: the same prototype with the Figma
+"Coventry - Design System (shadcn)" tokens swapped in (`src/figma/theme.cjs` for Tailwind values,
+`src/figma/tokens.css` for CSS variables). It changes values only, never component code, and
+`index.html` stays Justin's version. Geist loads from Google Fonts, so it needs a network connection.
+
+Figma access: the Figma plugin MCP is signed in as a GBH guest and can't open Coventry files; use
+the Figma connector, which is signed in with the Coventry account.
+
 ## Conventions
 - Use the platform's design-system components; don't hand-roll UI the system already has.
 - Any change that differs from UAT gets a row in `CHANGES.md`.
