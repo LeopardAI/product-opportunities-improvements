@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, Building2, ChevronDown, CirclePlus, Download, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
+import { ArrowRight, Building2, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X } from 'lucide-react';
 import {
   ActionLink, ActionsMenu, ActivityTimeline, AssistantMark, Badge, ColumnSelectorPopover, FilterBuilder, SearchField, Breadcrumb, Button, Card, CardContent, CardHeader,
   CardTitle, Checkbox, DataTable, DatePicker, FileDropzone, FloatingPanel, IconButton, Input, Modal,
@@ -286,8 +286,13 @@ function FieldGrid({ list, rec, cur, editable, set, bare }: { list: Field[]; rec
 }
 /** A part of Details that is not a plain field: how to copy it for editing, draw it, and keep it on Save. */
 type DetailsExtra = { clone: (rec: never) => Record<string, unknown>; draw: (target: never, editing: boolean, bare: boolean) => ReactNode; save: (form: never) => void };
+/** What deleting says, wherever it is done from. */
+const deleteText = (n: number) => `${n === 1 ? 'It' : 'They'} will be removed from lists and from the records ${n === 1 ? 'it is' : 'they are'} linked to. Those other records are not changed.`;
+/** P3 The record a list's row menu asked to edit: its page opens with Details ready to type in, once. */
+let editNext = '';
 function DetailsCard({ rec, fields, more = [], title = 'Details', creating = false, bare = false, extra, onSaved = () => {} }: { rec: Record<string, unknown> & { id: string }; fields: Field[]; more?: FieldGroup[]; title?: string; creating?: boolean; bare?: boolean; extra?: DetailsExtra; onSaved?: () => void }) {
-  const [form, setForm] = useState<Record<string, unknown> | null>(null);
+  const [form, setForm] = useState<Record<string, unknown> | null>(() => (!creating && editNext === rec.id ? (extra ? extra.clone(rec as never) : { ...rec }) : null));
+  useEffect(() => { editNext = ''; }, []);
   // Creating: the card is the form. It is open from the start and what is typed goes straight onto the draft.
   const cur = creating ? rec : form;
   // A field set once when the record is made (a policy's type) can still be set later while it is empty.
@@ -564,7 +569,7 @@ function RecordPage({ app, crumb, title, sub, noun, label, rec, fields, more, ex
       </header>
       {cards}
       <Modal open={confirming} onOpenChange={setConfirming} size="sm" title={`Delete ${noun} ${label}?`}
-        description="It will be removed from lists and from the records it is linked to. Those other records are not changed."
+        description={deleteText(1)}
         footer={<>
           <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
           <Button variant="danger" onClick={() => { rec.deleted = true; location.hash = `#/${app}`; }}>Delete</Button>
@@ -1405,7 +1410,7 @@ function passes<T>(row: T, clause: QueryClause, cols: ListColumn<T>[]): boolean 
 const PAGE_SIZE = 25;
 // The checkbox cells read the selection from context, so the table's cell renderers stay the same functions
 // from render to render and a checkbox keeps keyboard focus after it is ticked.
-type Picking = { picked: Set<string>; pick: (ids: string[], on: boolean) => void; pageIds: string[]; noun: string; nouns: string };
+type Picking = { picked: Set<string>; pick: (ids: string[], on: boolean) => void; pageIds: string[]; noun: string; nouns: string; /** P3 The row menu's two actions. */ edit: (id: string) => void; remove: (id: string) => void };
 const PickContext = createContext<Picking | null>(null);
 function PickAll() {
   const { picked, pick, pageIds, nouns } = useContext(PickContext)!;
@@ -1417,6 +1422,69 @@ function PickOne({ id }: { id: string }) {
   return <Checkbox aria-label={`Select ${noun} ${id}`} checked={picked.has(id)} onCheckedChange={(v) => pick([id], v === true)} />;
 }
 const pickCell = ({ row }: { row: { original: { id: string } } }) => <PickOne id={row.original.id} />;
+/**
+ * P3 The menu at the end of a list row. The platform's Actions menu is this menu under a labelled button; it has
+ * no icon-only trigger, divider or red item, so this draws them, with the same surface, items and keys.
+ */
+function RowMenu({ id }: { id: string }) {
+  const { edit, remove, noun } = useContext(PickContext)!;
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const onKeyDown = (e: { key: string; preventDefault: () => void }) => {
+    const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const to = e.key === 'ArrowDown' ? (at + 1) % items.length : e.key === 'ArrowUp' ? (at <= 0 ? items.length - 1 : at - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault(); items[to].focus();
+  };
+  const item = 'relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-gray-100 focus:bg-gray-100';
+  const choose = (run: (id: string) => void) => () => { setOpen(false); run(id); };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <IconButton size="sm" variant="ghost" aria-haspopup="menu" aria-label={`Actions for ${noun} ${id}`}><EllipsisVertical className="h-4 w-4" aria-hidden /></IconButton>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-40 overflow-hidden rounded-md border border-gray-200 bg-white p-0 shadow-md outline-none" onKeyDown={onKeyDown} onOpenAutoFocus={(e) => { e.preventDefault(); menu.current?.focus(); }}>
+        <div ref={menu} role="menu" aria-label={`Actions for ${noun} ${id}`} tabIndex={-1} className="flex flex-col p-1 outline-none">
+          <button type="button" role="menuitem" tabIndex={-1} className={item} onClick={choose(edit)}><Pencil className="mr-2 h-4 w-4" aria-hidden />Edit</button>
+          <div role="separator" className="-mx-1 my-1 h-px bg-gray-200" />
+          <button type="button" role="menuitem" tabIndex={-1} className={`${item} text-danger`} onClick={choose(remove)}><Trash2 className="mr-2 h-4 w-4" aria-hidden />Delete</button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+/**
+ * P3 Marks a list with the sides that have columns hidden under a held column (data-under-left, data-under-right),
+ * so a held column wears its shadow only while something is beneath it. Set on the element, not in state: it
+ * changes as the table is scrolled, and nothing else in the list needs to draw again for it.
+ */
+function useHeldShadows() {
+  const list = useRef<HTMLDivElement>(null);
+  const mark = () => {
+    const pan = list.current?.querySelector('table')?.parentElement;
+    if (!list.current || !pan) return;
+    list.current.toggleAttribute('data-under-left', pan.scrollLeft > 1);
+    list.current.toggleAttribute('data-under-right', pan.scrollLeft < pan.scrollWidth - pan.clientWidth - 1);
+    // Where the strips go: the inner edge of each held column, and the table's own height without the pager.
+    const from = pan.getBoundingClientRect().left + pan.clientLeft;
+    const heads = pan.querySelectorAll('thead th');
+    const name = heads[list.current.classList.contains('rp-pick') ? 1 : 0], menu = heads[heads.length - 1];
+    if (!name) return;
+    const put = (key: string, px: number) => list.current!.style.setProperty(key, `${px}px`);
+    put('--held-height', pan.querySelector('table')!.offsetHeight);
+    put('--held-left', name.getBoundingClientRect().right - from);
+    put('--held-right', menu.getBoundingClientRect().left - from);
+  };
+  useEffect(mark);
+  useEffect(() => {
+    const watch = new ResizeObserver(mark); watch.observe(list.current!);
+    const table = list.current!.querySelector('table'); if (table) watch.observe(table);
+    return () => watch.disconnect();
+  }, []);
+  return { ref: list, onScrollCapture: mark };
+}
+const menuCell = ({ row }: { row: { original: { id: string } } }) => <span className="flex justify-end"><RowMenu id={row.original.id} /></span>;
 function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, columns }: { app: string; noun: string; nouns: string; rows: T[]; columns: ListColumn<T>[] }) {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<QueryGroup[]>([]);
@@ -1426,7 +1494,11 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
   const [, setDeletions] = useState(0);
-  const selecting = useReview().p1 === 'on';
+  const { p1, p3 } = useReview();
+  const selecting = p1 === 'on', menus = p3 === 'on';
+  const held = useHeldShadows();
+  // P3 The one row its menu asked to delete. Null: the delete is of the ticked rows.
+  const [only, setOnly] = useState<T | null>(null);
   const rows = given.filter((r) => live(r as { deleted?: boolean }));
   const conditions = filters.reduce((n, g) => n + g.clauses.length, 0);
   const query = `${search}|${JSON.stringify(filters)}`;
@@ -1452,17 +1524,21 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
     const csv = [visible.map((c) => quote(c.label)).join(','), ...list.map((r) => visible.map((c) => quote(c.value(r))).join(','))].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `${name}.csv`; a.click();
   };
+  const doomed = only ? [only] : chosen;
   const deleteChosen = () => {
-    chosen.forEach((r) => { (r as { deleted?: boolean }).deleted = true; });
-    setPicked(new Set()); setConfirming(false); setDeletions((n) => n + 1);
+    doomed.forEach((r) => { (r as { deleted?: boolean }).deleted = true; });
+    pick(doomed.map((r) => r.id), false); setConfirming(false); setDeletions((n) => n + 1);
   };
   const tableColumns = useMemo((): ColumnDef<T, unknown>[] => [
     ...(selecting ? [{ id: 'select', enableSorting: false, header: PickAll, cell: pickCell as ColumnDef<T, unknown>['cell'] }] : []),
     ...shown.map((k) => columns.find((c) => c.key === k)!).filter(Boolean).map((c): ColumnDef<T, unknown> => ({ id: c.key, header: c.label, accessorFn: c.value, size: c.width,
       cell: ({ row }) => (c.cell ? c.cell(row.original) : c.type === 'boolean' ? (c.value(row.original) ? 'Yes' : 'No') : String(c.value(row.original)) || DASH) })),
-  ], [shown, columns, selecting]);
+    ...(menus ? [{ id: 'menu', enableSorting: false, header: () => <span className="sr-only">Actions</span>, cell: menuCell as ColumnDef<T, unknown>['cell'] }] : []),
+  ], [shown, columns, selecting, menus]);
   return (
-    <PickContext.Provider value={{ picked, pick, pageIds: onPage.map((r) => r.id), noun, nouns }}>
+    <PickContext.Provider value={{ picked, pick, pageIds: onPage.map((r) => r.id), noun, nouns,
+      edit: (id) => { editNext = id; location.hash = `#/${app}/${id}`; },
+      remove: (id) => { setOnly(rows.find((r) => r.id === id)!); setConfirming(true); } }}>
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <span className="text-sm text-gray-600">{found.length === rows.length ? plural(rows.length, noun, nouns) : `${found.length} of ${plural(rows.length, noun, nouns)}`}</span>
@@ -1485,19 +1561,19 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5" role="region" aria-label="Selected rows">
           <span className="mr-1 text-sm font-medium text-gray-900">{chosen.length} selected</span>
           <Button type="button" variant="outline" size="sm" onClick={() => exportCsv(chosen, `${nouns}-selected`)}><Download className="mr-1.5 h-4 w-4" />Export selected</Button>
-          <Button type="button" variant="outline" size="sm" className="text-danger" onClick={() => setConfirming(true)}><Trash2 className="mr-1.5 h-4 w-4" />Delete</Button>
+          <Button type="button" variant="outline" size="sm" className="text-danger" onClick={() => { setOnly(null); setConfirming(true); }}><Trash2 className="mr-1.5 h-4 w-4" />Delete</Button>
           <Tooltip label="Clear selection">
             <Button type="button" variant="ghost" size="sm" className="ml-auto px-2" aria-label="Clear selection" onClick={() => setPicked(new Set())}><X className="h-4 w-4" /></Button>
           </Tooltip>
         </div>
       )}
-      <div className={selecting ? 'rp-list rp-pick' : 'rp-list'}>
+      <div {...held} className={`rp-list ${selecting ? 'rp-pick' : ''} ${menus ? 'rp-menu' : ''}`}>
         <DataTable<T> framed sortIndicator="directional" data={onPage} sorting={{ state: sorting, onChange: (s) => { setSorting(s); setPage(0); } }}
           columns={tableColumns}
           pagination={{ pageSize: PAGE_SIZE, itemLabel: { singular: noun, plural: nouns }, controlled: { pageIndex: at, totalRows: sorted.length, onPageChange: setPage } }} />
       </div>
-      <Modal open={confirming} onOpenChange={setConfirming} size="sm" title={`Delete ${plural(chosen.length, noun, nouns)}?`}
-        description="This cannot be undone."
+      <Modal open={confirming} onOpenChange={setConfirming} size="sm" title={only ? `Delete ${noun} ${columns[0].value(only) || 'with no number'}?` : `Delete ${plural(chosen.length, noun, nouns)}?`}
+        description={deleteText(doomed.length)}
         footer={<>
           <Button variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
           <Button variant="danger" onClick={deleteChosen}>Delete</Button>
@@ -1550,11 +1626,12 @@ const APPS = [
 // Lets the person presenting the review flip each proposal between the prototype as it was ("Current") and the proposed design
 // while the page stays where it is. The choice lives in the URL query (?p1=off), so a link or a reload keeps it.
 // Not part of any proposal: leave this section out when a chosen option is handed over.
-type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b' };
-const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off' };
+type Review = { p1: 'on' | 'off'; p2: 'off' | 'a' | 'b'; p3: 'on' | 'off' };
+const REVIEW_DEFAULT: Review = { p1: 'on', p2: 'off', p3: 'on' };
 const REVIEW_ROWS: { key: keyof Review; label: string; options: [string, string][] }[] = [
   { key: 'p1', label: 'P1 Row selection on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
   { key: 'p2', label: 'P2 Policy from an opportunity', options: [['off', 'Current'], ['a', 'P2a Panel'], ['b', 'P2b Tabs']] },
+  { key: 'p3', label: 'P3 Row menu on lists', options: [['off', 'Current'], ['on', 'Proposed']] },
 ];
 function readReview(): Review {
   const q = new URLSearchParams(location.search);

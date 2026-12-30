@@ -49,8 +49,32 @@
 /* P1 Row selection: the checkbox column is narrow and held at the left, and the name column is held
    beside it, so both stay in view when the table pans sideways. */
 .rp-pick td:first-child, .rp-pick th:first-child { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-left: 1rem; padding-right: 0.25rem; }
+/* A held cell also paints a pixel or two past its outer edge, so no sliver of the text beneath shows at a zoomed size.
+   Painted, not moved: a held column must not shift at all when the table starts to pan. */
+.rp-list :is(td, th):first-child::before, .rp-pick :is(td, th):nth-child(2)::before { content: ''; position: absolute; top: 0; bottom: 0; left: -2px; width: 4px; background: var(--row); pointer-events: none; }
 .rp-pick td:nth-child(2), .rp-pick th:nth-child(2) { position: sticky; left: 2.75rem; z-index: 1; background: var(--bg-primary); }
 .rp-pick tr:hover td:nth-child(2) { background: inherit; }
+
+/* P3 Row menu: held at the right, over the columns passing beneath it, as row actions are in a record's cards. */
+.rp-menu td:last-child, .rp-menu th:last-child { position: sticky; right: 0; box-shadow: 2px 0 0 var(--row); z-index: 1; width: 3rem; min-width: 3rem; padding-left: 0.5rem; padding-right: 0.5rem; background: var(--bg-primary); }
+.rp-list tr { --row: var(--bg-primary); }
+.rp-list tbody tr:hover { --row: var(--bg-secondary); }
+/* The highlight changes at once: a row that fades leaves its held cells, which cannot fade with it, a step ahead. */
+.rp-list tbody :is(tr, td) { transition: none; }
+.rp-menu tbody tr:hover td:last-child { background: var(--row); }
+/* Text passing under a held column fades into the row's own colour before it gets there, so none of it reads through
+   the shadow or is cut mid-letter. Always on: at rest it covers only the empty padding of the column beside it. */
+.rp-pick :is(td, th):nth-child(2)::after, .rp-menu:not(.rp-pick) :is(td, th):first-child::after, .rp-menu :is(td, th):last-child::after { content: ''; position: absolute; top: 0; bottom: 0; width: 18px; pointer-events: none; }
+.rp-pick :is(td, th):nth-child(2)::after, .rp-menu:not(.rp-pick) :is(td, th):first-child::after { left: calc(100% - 2px); background: linear-gradient(to right, var(--row) 8px, transparent); }
+.rp-menu :is(td, th):last-child::after { right: calc(100% - 2px); background: linear-gradient(to left, var(--row) 8px, transparent); }
+/* A held column wears one soft edge down the whole table, header included, only while other columns are hidden
+   beneath it. Each edge is a single strip, not a piece per cell, so it cannot break up between rows. The strips sit
+   inside the panning box and are held there the way the columns are, so they travel together when a Mac trackpad
+   bounces at either end. useHeldShadows says when they show and where the held columns end. */
+.rp-pick :has(> table)::before, .rp-menu :has(> table)::before, .rp-menu :has(> table)::after { content: ''; display: block; position: sticky; z-index: 2; width: 8px; height: var(--held-height); pointer-events: none; opacity: 0; transition: opacity 150ms; }
+.rp-pick :has(> table)::before, .rp-menu :has(> table)::before { left: var(--held-left); margin-bottom: calc(-1 * var(--held-height)); background: linear-gradient(to right, rgb(0 0 0 / 0.08), transparent); }
+.rp-menu :has(> table)::after { left: calc(var(--held-right) - 8px); margin-top: calc(-1 * var(--held-height)); background: linear-gradient(to left, rgb(0 0 0 / 0.08), transparent); }
+.rp-list[data-under-left] :has(> table)::before, .rp-menu[data-under-right] :has(> table)::after { opacity: 1; }
 
 /* C21 One form style inside a dialog. Every label is the small grey one the record cards use, and every
    text box and dropdown is 32px tall, whichever component drew it. */
