@@ -3,7 +3,7 @@
 import { cloneElement, createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, Building2, Check, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X, Ellipsis, Mail, Phone, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Building2, Check, ChevronDown, CirclePlus, Download, EllipsisVertical, FileText, ListFilter, PanelLeftClose, Plus, Folder, Pencil, Search, Trash2, Unlink, Upload, Users, X, Ellipsis, Mail, Phone, TriangleAlert } from 'lucide-react';
 import {
   ActionLink, ActionsMenu, ActivityTimeline, AssistantMark, Badge, ColumnSelectorPopover, FilterBuilder, SearchField, Breadcrumb, Button, Card, CardContent, CardHeader,
   CardTitle, Checkbox, DataTable, DatePicker, FileDropzone, FloatingPanel, IconButton, Input, Modal,
@@ -2028,6 +2028,7 @@ function App() {
   rerender = () => setTick((t) => t + 1);
   // The assistant panel: open or closed from the top bar, and as wide as it is dragged (280 to 600, as in the app).
   const [chatOpen, setChatOpen] = useState(false);
+  const [narrow, setNarrow] = useState(false); // the sidebar, down to its icons
   const [chatWidth, setChatWidth] = useState(380);
   const [dragging, setDragging] = useState(false);
   const [messages, setMessages] = useState<Msg[]>(CHAT_START);
@@ -2053,11 +2054,20 @@ function App() {
       <div className="ml-auto shrink-0"><ReviewSwitcher value={review} onChange={changeReview} /></div>
     </div>
     <div className="flex min-h-0 flex-1 overflow-hidden">
-      <aside className="relative flex h-full flex-col overflow-hidden" style={{ width: 264, minWidth: 264, backgroundColor: 'var(--sidebar-color)' }}>
-        <div className="flex items-center px-4 pt-4"><img src={logo} alt="Coventry" className="h-6 max-w-full object-contain object-left" style={{ width: 150 }} /></div>
+      {/* As the app's own sidebar (nav-sidebar.tsx): 264px open, 56px collapsed, the same button and the same movement. */}
+      <aside className="relative flex h-full flex-col overflow-hidden motion-reduce:!transition-none" style={{ width: narrow ? 56 : 264, minWidth: narrow ? 56 : 264, transition: 'width 300ms ease-in-out, min-width 300ms ease-in-out', backgroundColor: 'var(--sidebar-color)' }}>
+        <div className={`flex items-center pt-4 transition-[padding,gap] duration-300 ease-in-out ${narrow ? 'justify-center gap-0 px-0' : 'gap-2 px-4'}`}>
+          <div className="h-6 shrink-0 overflow-hidden transition-[width,opacity] duration-300 ease-in-out" style={{ width: narrow ? 0 : 87, opacity: narrow ? 0 : 1 }}>
+            <img src={logo} alt="Coventry" className="h-6 max-w-full object-contain object-left" />
+          </div>
+          <button type="button" aria-label={narrow ? 'Expand sidebar' : 'Collapse sidebar'} title={narrow ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setNarrow(!narrow)}
+            className="flex size-6 shrink-0 items-center justify-center rounded text-[color:var(--sidebar-text)] opacity-50 transition-[margin,background-color] duration-300 ease-in-out hover:bg-secondary/10 hover:opacity-100" style={{ marginLeft: narrow ? 0 : 'auto' }}>
+            <PanelLeftClose className="h-[18px] w-[18px]" />
+          </button>
+        </div>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-2 py-4">
           <nav className="flex flex-col gap-1">
-            {APPS.map((a) => <NavItem key={a.id} icon={<a.icon />} active={a.id === app} onClick={() => { location.hash = `#/${a.id}`; }}>{a.label}</NavItem>)}
+            {APPS.map((a) => <NavItem key={a.id} icon={<a.icon />} active={a.id === app} collapsed={narrow} onClick={() => { location.hash = `#/${a.id}`; }}>{a.label}</NavItem>)}
           </nav>
         </div>
       </aside>
