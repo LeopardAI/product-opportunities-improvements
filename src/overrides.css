@@ -108,7 +108,9 @@
    text box and dropdown is 32px tall, whichever component drew it. */
 .rp-label, .rp-form label.text-sm.font-medium, .rp-form span.text-sm.font-medium.text-gray-700 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: #6b7280; }
 /* Only the boxes that draw their own border: the date picker's box is a wrapper around a bare input. */
-.rp-form input[class*='border-'], .rp-form button[role='combobox'] { height: 2rem; padding-left: 0.5rem; padding-right: 0.5rem; font-size: 0.875rem; }
+.rp-form input[class*='border-'], .rp-form button[role='combobox'] { height: 2rem; padding-right: 0.625rem; font-size: 0.875rem; }
+/* A search box keeps its own space on the left, for its icon. */
+.rp-form input[class*='border-']:not([class*='pl-'], .rp-search), .rp-form button[role='combobox'] { padding-left: 0.625rem; }
 
 /* C23 Date picker: its text box could not shrink, so in a narrow column it pushed the calendar icon out
    through the edge of the box. It now gives way. */
@@ -197,6 +199,17 @@
 [data-p9] .rp-list tr[data-testid='opp-opened']:hover { --row: color-mix(in srgb, var(--bg-primary), #000 4%); }
 [data-p9] .rp-list tr[data-testid^='opp-']:has(td:first-child :is(input:checked, [data-state='checked'])) { --row: #f5f5f5; }
 [data-p9] .rp-list tr[data-testid^='opp-'], [data-p9] .rp-list tr[data-testid^='opp-'] td { background: var(--row); }
+
+/* C29 Control sizes as in the Figma design system: 32px is the default and 28px the small size, used inside cards and table rows.
+   Both have 14px text and 10px at the sides. The platform's default is 40px, and its small button is 32px with 12px text. The
+   selectors name the platform's own size classes, so a control that sets its own height keeps it. */
+.inline-flex.rounded-md.font-medium.h-10.px-4 { height: 2rem; padding-left: 0.625rem; padding-right: 0.625rem; }
+button.inline-flex.rounded-md:is(.h-8, .h-7).text-xs { font-size: 0.875rem; line-height: 1.25rem; }
+button.inline-flex.rounded-md:is(.h-8, .h-7).px-3 { padding-left: 0.625rem; padding-right: 0.625rem; }
+input.h-10, [role='combobox'].h-10, .flex.w-full.rounded-md.border.h-10, .relative.flex.w-full.items-center.h-10 { height: 2rem; }
+.flex.w-full.rounded-md.border.min-h-10 { min-height: 2rem; }
+:is(input, [role='combobox'], .flex.w-full.rounded-md.border):is(.h-10, .min-h-10).px-3 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+:is(input, [role='combobox'], .flex.w-full.rounded-md.border):is(.h-10, .min-h-10).px-3:not([class*='pl-'], .rp-search) { padding-left: 0.625rem; padding-right: 0.625rem; }
 
 /* C27 The look proposed for the design system's Badge, Figma Make's value for value: outline (a role), warning and info (P10, a policy).
    The outline badge's fill is the page's own. */

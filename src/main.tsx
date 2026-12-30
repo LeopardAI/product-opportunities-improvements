@@ -260,7 +260,7 @@ type FieldGroup = { heading: string; fields: Field[] };
  * `cur` is what is being edited (null when reading); `rec` is what is shown.
  */
 function FieldGrid({ list, rec, cur, editable, set, bare }: { list: Field[]; rec: Record<string, unknown>; cur: Record<string, unknown> | null; editable: (fl: Field) => boolean; set: (key: string, value: unknown) => void; bare: boolean }) {
-  const CONTROL = bare ? 'h-8 w-full px-2 text-sm' : 'h-7 -ml-2 w-[calc(100%+0.5rem)] px-2 text-sm';
+  const CONTROL = bare ? 'h-8 w-full px-2.5 text-sm' : 'h-7 -ml-2 w-[calc(100%+0.5rem)] px-2 text-sm';
   return (
     <dl className="grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-3">
       {list.map((fl) => (
@@ -1792,8 +1792,9 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
             <FilterBuilder columns={columns.map((c) => ({ key: c.key, label: c.label, type: c.type, options: c.options?.map((o) => ({ value: o, label: o })) }))} operators={OPERATORS} value={filters} onChange={setFilters} />
           </PopoverContent>
         </Popover>
-        <ColumnSelectorPopover columns={columns.map((c) => ({ key: c.key, label: c.label, type: c.type }))} value={shown} onChange={setShown} />
         <Button type="button" variant="outline" size="sm" onClick={() => exportCsv(sorted, nouns)}><Download className="mr-1.5 h-4 w-4" />Export</Button>
+        {/* P11 Columns is about the table, not about which rows are in it, so it sits at the table's right edge. */}
+        <div className="ml-auto"><ColumnSelectorPopover columns={columns.map((c) => ({ key: c.key, label: c.label, type: c.type }))} value={shown} onChange={setShown} /></div>
       </div>
       {selecting && chosen.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5" role="region" aria-label="Selected rows">
