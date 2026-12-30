@@ -1778,9 +1778,8 @@ function RecordList<T extends { id: string }>({ app, noun, nouns, rows: given, c
       edit: (id) => { editNext = id; location.hash = `#/${app}/${id}`; },
       remove: (id) => { setOnly(rows.find((r) => r.id === id)!); setConfirming(true); } }}>
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
+      <div>
         <span className="text-sm text-gray-600">{found.length === rows.length ? plural(rows.length, noun, nouns) : `${found.length} of ${plural(rows.length, noun, nouns)}`}</span>
-        <Button onClick={() => { location.hash = `#/${app}/new`; }}><Plus className="mr-1.5 h-4 w-4" />New {noun}</Button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <SearchField className="min-w-[16rem] flex-1" placeholder={`Search ${nouns}...`} clearLabel={`Clear ${noun} search`} value={search} onChange={setSearch} />
@@ -1990,7 +1989,7 @@ function ReviewSwitcher({ value, onChange }: { value: Review; onChange: (r: Revi
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="text-gray-500">Review{changed ? ` (${changed} changed)` : ''}<ChevronDown className="ml-1 h-4 w-4" /></Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7">Review{changed ? ` (${changed} changed)` : ''}<ChevronDown className="ml-1 h-4 w-4" /></Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 p-3">
         <div className="mb-2 text-xs text-gray-500">Design review: compare each proposal with the current prototype. Click a name to see where it is.</div>
@@ -2013,6 +2012,7 @@ function ReviewSwitcher({ value, onChange }: { value: Review; onChange: (r: Revi
 // ---------- end of design review switcher ----------
 
 function route() { const [, app = 'opportunities', id] = location.hash.split('/'); return { app: APPS.some((a) => a.id === app) ? app : 'opportunities', id }; }
+const ONE_OF: Record<string, string> = { opportunities: 'opportunity', policies: 'policy', people: 'person', organizations: 'organization' };
 type Msg = { id: string; role: 'user' | 'assistant'; content: string };
 const CHAT_START: Msg[] = [
   { id: 'm1', role: 'user', content: 'Which policies on O-1042 are still missing an in-force illustration?' },
@@ -2045,7 +2045,14 @@ function App() {
   const og = app === 'organizations' && orgs.find((r) => r.id === id && live(r));
   return (
     <ReviewContext.Provider value={review}>
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen flex-col overflow-hidden">
+    {/* About the prototype, not part of the app: a strip of its own above the whole page, in a colour the app does not use for a bar. */}
+    <div role="region" aria-label="About this prototype" className="rp-about flex h-9 shrink-0 items-center gap-2 px-4 text-sm">
+      <span className="shrink-0 font-semibold">Design prototype</span>
+      <span className="truncate">Made-up data. Nothing is saved.</span>
+      <div className="ml-auto shrink-0"><ReviewSwitcher value={review} onChange={changeReview} /></div>
+    </div>
+    <div className="flex min-h-0 flex-1 overflow-hidden">
       <aside className="relative flex h-full flex-col overflow-hidden" style={{ width: 264, minWidth: 264, backgroundColor: 'var(--sidebar-color)' }}>
         <div className="flex items-center px-4 pt-4"><img src={logo} alt="Coventry" className="h-6 max-w-full object-contain object-left" style={{ width: 150 }} /></div>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden px-2 py-4">
@@ -2058,10 +2065,10 @@ function App() {
         <div id="page-layer" />
         <header className="flex h-14 shrink-0 items-center gap-3 px-6" style={{ borderBottom: '1px solid var(--border-divider)', backgroundColor: 'var(--bg-primary)' }}>
           <h1 className="truncate text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>{APPS.find((a) => a.id === app)!.label}</h1>
-          <span className="ml-auto text-xs text-gray-400">Design prototype · made-up data · nothing is saved</span>
-          <ReviewSwitcher value={review} onChange={changeReview} />
+          {/* P12 New is in the top bar on lists and records alike, as in the Figma Make prototype; not while one is being created. */}
+          {id !== 'new' && <Button className="ml-auto" onClick={() => { location.hash = `#/${app}/new`; }}><Plus className="mr-1.5 h-4 w-4" />New {ONE_OF[app]}</Button>}
           <Tooltip label={chatOpen ? 'Hide AI Assistant' : 'AI Assistant'}>
-            <IconButton variant="outline" aria-label={chatOpen ? 'Hide AI Assistant' : 'Open AI Assistant'} className="h-8 w-8 rounded-full" onClick={() => setChatOpen(!chatOpen)}>
+            <IconButton variant="outline" aria-label={chatOpen ? 'Hide AI Assistant' : 'Open AI Assistant'} className={`h-8 w-8 shrink-0 rounded-full ${id === 'new' ? 'ml-auto' : ''}`} onClick={() => setChatOpen(!chatOpen)}>
               <AssistantMark className="h-4 w-4" />
             </IconButton>
           </Tooltip>
@@ -2078,6 +2085,7 @@ function App() {
         onSend={(content: string) => setMessages((m) => [...m, { id: 'u' + m.length, role: 'user', content }, { id: 'a' + m.length, role: 'assistant', content: 'This is a design prototype, so the assistant does not answer here.' }])}
         onUploadFiles={async () => []} onClear={() => setMessages([])} onOpenConversation={() => {}} onConversationRenamed={() => {}}
         onClose={() => setChatOpen(false)} width={chatWidth} collapsed={!chatOpen} dragging={dragging} onResizeStart={startResize} onNudgeWidth={(d: number) => setChatWidth((w) => clamp(w + d))} />
+    </div>
     </div>
     </ReviewContext.Provider>
   );

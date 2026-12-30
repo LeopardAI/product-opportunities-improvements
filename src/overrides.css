@@ -220,3 +220,8 @@ input.h-10, [role='combobox'].h-10, .flex.w-full.rounded-md.border.h-10, .relati
 /* Review menu only, not a proposal: the outline that shows for a moment where a proposal is. */
 .rp-spot { position: fixed; z-index: 40; border: 2px solid var(--link); border-radius: 0.75rem; background: rgb(30 64 175 / 0.06); pointer-events: none; animation: rp-spot 2500ms ease-in-out forwards; }
 @keyframes rp-spot { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* The strip about the prototype, above the app. */
+.rp-about { background: #dbeafe; color: #1e3a8a; border-bottom: 1px solid #93c5fd; }
+.rp-about button { color: inherit; }
+.rp-about button:hover, .rp-about button[data-state='open'] { background: #bfdbfe; }
