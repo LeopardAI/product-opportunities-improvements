@@ -26,7 +26,8 @@
    page width, one column below that (the assistant panel open, or a small window). */
 .rp-page { container-type: inline-size; }
 .rp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-@container (min-width: 900px) { .rp-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+/* The wide column is a whole number of pixels: on a part pixel, text under a table's held buttons showed at its edge. */
+@container (min-width: 900px) { .rp-cols { grid-template-columns: minmax(0, round(down, calc((100% - 1rem) * 2 / 3), 1px)) minmax(0, 1fr); } }
 
 /* C17 Every table in a card: rows stay one line. When the columns do not fit, the table keeps its width
    and pans sideways, with the first column (the name) held at the left and the row's actions held at
@@ -46,11 +47,70 @@
 .rp-list td:first-child, .rp-list th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-primary); }
 .rp-list tr:hover td:first-child { background: inherit; }
 
+/* P1 Row selection: the checkbox column is narrow and held at the left, and the name column is held
+   beside it, so both stay in view when the table pans sideways. */
+.rp-pick td:first-child, .rp-pick th:first-child { width: 2.75rem; min-width: 2.75rem; max-width: 2.75rem; padding-left: 1rem; padding-right: 0.25rem; }
+/* A held cell also paints a pixel or two past its outer edge, so no sliver of the text beneath shows at a zoomed size.
+   Painted, not moved: a held column must not shift at all when the table starts to pan. */
+.rp-list :is(td, th):first-child::before, .rp-pick :is(td, th):nth-child(2)::before { content: ''; position: absolute; top: 0; bottom: 0; left: -2px; width: 4px; background: var(--row); pointer-events: none; }
+.rp-pick td:nth-child(2), .rp-pick th:nth-child(2) { position: sticky; left: 2.75rem; z-index: 1; background: var(--bg-primary); }
+.rp-pick tr:hover td:nth-child(2) { background: inherit; }
+
+/* P3 Row menu: held at the right, over the columns passing beneath it, as row actions are in a record's cards. */
+.rp-menu td:last-child, .rp-menu th:last-child { position: sticky; right: 0; box-shadow: 2px 0 0 var(--row); z-index: 1; width: 3rem; min-width: 3rem; padding-left: 0.5rem; padding-right: 0.5rem; background: var(--bg-primary); }
+.rp-list tr { --row: var(--bg-primary); }
+.rp-list tbody tr:hover { --row: var(--bg-secondary); }
+/* The highlight changes at once: a row that fades leaves its held cells, which cannot fade with it, a step ahead. */
+.rp-list tbody :is(tr, td) { transition: none; }
+.rp-menu tbody tr:hover td:last-child { background: var(--row); }
+/* Text passing under a held column fades into the row's own colour before it gets there, so none of it reads through
+   the shadow or is cut mid-letter. Always on: at rest it covers only the empty padding of the column beside it. */
+.rp-pick :is(td, th):nth-child(2)::after, .rp-menu:not(.rp-pick) :is(td, th):first-child::after, .rp-menu :is(td, th):last-child::after { content: ''; position: absolute; top: 0; bottom: 0; width: 18px; pointer-events: none; }
+.rp-pick :is(td, th):nth-child(2)::after, .rp-menu:not(.rp-pick) :is(td, th):first-child::after { left: calc(100% - 2px); background: linear-gradient(to right, var(--row) 8px, transparent); }
+.rp-menu :is(td, th):last-child::after { right: calc(100% - 2px); background: linear-gradient(to left, var(--row) 8px, transparent); }
+/* A held column wears one soft edge down the whole table, header included, only while other columns are hidden
+   beneath it. Each edge is a single strip, not a piece per cell, so it cannot break up between rows. The strips sit
+   inside the panning box and are held there the way the columns are, so they travel together when a Mac trackpad
+   bounces at either end. useHeldShadows says when they show and where the held columns end. */
+.rp-pick :has(> table)::before, .rp-menu :has(> table)::before, .rp-menu :has(> table)::after { content: ''; display: block; position: sticky; z-index: 2; width: 8px; height: var(--held-height); pointer-events: none; opacity: 0; transition: opacity 150ms; }
+.rp-pick :has(> table)::before, .rp-menu :has(> table)::before { left: var(--held-left); margin-bottom: calc(-1 * var(--held-height)); background: linear-gradient(to right, rgb(0 0 0 / 0.08), transparent); }
+.rp-menu :has(> table)::after { left: calc(var(--held-right) - 8px); margin-top: calc(-1 * var(--held-height)); background: linear-gradient(to left, rgb(0 0 0 / 0.08), transparent); }
+.rp-list[data-under-left] :has(> table)::before, .rp-menu[data-under-right] :has(> table)::after { opacity: 1; }
+
+/* P3 The same on a table in a record's card: one edge down the table beside each held column, only while columns are
+   hidden beneath it, in place of a shadow on every cell. */
+.rp-held thead tr { --row: #f1f2f4; }
+.rp-held tbody tr { --row: var(--bg-primary); }
+.rp-held tbody tr:hover { --row: var(--bg-secondary); }
+.rp-card .rp-held tr:hover td:first-child, .rp-float .rp-held tr:hover td:last-child { background: var(--row); }
+.rp-held tbody :is(tr, td) { transition: none; }
+.rp-card .rp-held td:first-child { box-shadow: none; }
+.rp-float .rp-held :is(td, th):last-child { box-shadow: 2px 0 0 var(--row); }
+.rp-held :is(td, th):first-child::after, .rp-float .rp-held :is(td, th):last-child::after { content: ''; position: absolute; top: 0; bottom: 0; width: 18px; pointer-events: none; }
+.rp-held :is(td, th):first-child::after { left: calc(100% - 2px); background: linear-gradient(to right, var(--row) 8px, transparent); }
+.rp-float .rp-held :is(td, th):last-child::after { right: calc(100% - 2px); background: linear-gradient(to left, var(--row) 8px, transparent); }
+.rp-held :has(> table)::before, .rp-float .rp-held :has(> table)::after { content: ''; display: block; position: sticky; z-index: 2; width: 8px; height: var(--held-height); pointer-events: none; opacity: 0; transition: opacity 150ms; }
+.rp-held :has(> table)::before { left: var(--held-left); margin-bottom: calc(-1 * var(--held-height)); background: linear-gradient(to right, rgb(0 0 0 / 0.08), transparent); }
+.rp-float .rp-held :has(> table)::after { left: calc(var(--held-right) - 8px); margin-top: calc(-1 * var(--held-height)); background: linear-gradient(to left, rgb(0 0 0 / 0.08), transparent); }
+.rp-held[data-under-left] :has(> table)::before, .rp-float .rp-held[data-under-right] :has(> table)::after { opacity: 1; }
+
+/* C26 Table lines that can be seen: Figma Make's grey between rows, and a darker one for the frame and the line under the
+   header. The lines are drawn on the cells: a line on the row is hidden wherever a held cell paints over it. */
+:root { --line-row: #e5e5e5; --line-strong: #d3d7de; }
+.rp-card, .rp-card > .border-b { border-color: var(--line-strong); }
+.rp-list div.border:has(> table) { border-color: var(--line-strong); }
+:is(.rp-list, .rp-card) table { border-collapse: separate; border-spacing: 0; }
+:is(.rp-list, .rp-card) th { border-bottom: 1px solid var(--line-strong); }
+:is(.rp-list, .rp-card) td { border-bottom: 1px solid var(--line-row); }
+:is(.rp-list, .rp-card) tbody tr:last-child td, .rp-card tr:has(+ tr[data-testid='group-start']) td { border-bottom: 0; }
+
 /* C21 One form style inside a dialog. Every label is the small grey one the record cards use, and every
    text box and dropdown is 32px tall, whichever component drew it. */
 .rp-label, .rp-form label.text-sm.font-medium, .rp-form span.text-sm.font-medium.text-gray-700 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: #6b7280; }
 /* Only the boxes that draw their own border: the date picker's box is a wrapper around a bare input. */
-.rp-form input[class*='border-'], .rp-form button[role='combobox'] { height: 2rem; padding-left: 0.5rem; padding-right: 0.5rem; font-size: 0.875rem; }
+.rp-form input[class*='border-'], .rp-form button[role='combobox'] { height: 2rem; padding-right: 0.625rem; font-size: 0.875rem; }
+/* A search box keeps its own space on the left, for its icon. */
+.rp-form input[class*='border-']:not([class*='pl-'], .rp-search), .rp-form button[role='combobox'] { padding-left: 0.625rem; }
 
 /* C23 Date picker: its text box could not shrink, so in a narrow column it pushed the calendar icon out
    through the edge of the box. It now gives way. */
@@ -65,3 +125,106 @@
 /* C25 A table whose rows fall into groups (a person's phones, emails and faxes): a heavier rule above the
    first row of each group after the first, so the groups read as separate. */
 .rp-grouped tbody tr[data-testid='group-start']:not(:first-child) td { border-top: 2px solid #d1d5db; }
+
+/* P2a The policy panel's overlay fades in and out, as in the Figma Make prototype, and the panel eases in a
+   short way from the right with it. Someone who asks for less motion gets the fade alone. */
+@keyframes rp-fade { from { opacity: 0; } }
+@keyframes rp-ease { from { transform: translateX(2rem); } }
+@keyframes rp-fade-out { to { opacity: 0; } }
+@keyframes rp-ease-out { to { transform: translateX(2rem); } }
+.rp-panel-in { animation: rp-fade 200ms ease-out; }
+.rp-panel-in > section { animation: rp-ease 200ms ease-out; }
+.rp-panel-out { animation: rp-fade-out 150ms ease-in forwards; }
+.rp-panel-out > section { animation: rp-ease-out 150ms ease-in forwards; }
+@media (prefers-reduced-motion: reduce) { .rp-panel-in > section, .rp-panel-out > section { animation: none; } }
+
+/* P5a The stage arrows, as in the Figma Make prototype: each stage points into the next, and the current one is the only
+   one in colour and the widest. They pan sideways when the page is too narrow for them, with no
+   scrollbar, which would lie over the arrows: the one cut off at the edge says there are more. */
+.rp-stages { display: flex; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.rp-stages::-webkit-scrollbar { display: none; }
+.rp-stages li { flex: 1 0 7.5rem; }
+.rp-stages li + li { margin-left: -6px; }
+.rp-stages li.rp-now { flex: 1.6 0 9rem; }
+.rp-stages button { display: flex; width: 100%; height: 2rem; align-items: center; justify-content: center; gap: 0.25rem; padding: 0 0.75rem 0 1rem; white-space: nowrap; font-size: 0.75rem; font-weight: 500; color: #4b5563; background: #f3f4f6; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%, 10px 50%); }
+.rp-stages li:first-child button { border-radius: 0.375rem 0 0 0.375rem; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
+.rp-stages .rp-done button { color: #111827; }
+.rp-stages button:hover { background: #e5e7eb; color: #111827; }
+.rp-stages .rp-now button { cursor: default; font-weight: 600; color: var(--color-primary-foreground); background: rgb(var(--color-primary)); }
+.rp-stages button:focus-visible { outline: none; text-decoration: underline; text-underline-offset: 3px; box-shadow: inset 0 0 0 2px #111827; }
+
+/* P6 The opportunity's heading: initials, name and buttons, with the summary under the name. On a narrow page (the assistant
+   open) the name is smaller and the summary takes the whole width, so its three parts stay on one line and Details stays up. */
+.rp-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 0.75rem; row-gap: 0.5rem; align-items: start; }
+.rp-summary { grid-column: 2 / -1; min-width: 0; }
+@container (max-width: 640px) {
+  .rp-heading h2 { font-size: 1.25rem; line-height: 1.5rem; }
+  .rp-heading p { margin-top: 0; }
+  .rp-heading .rp-summary { grid-column: 1 / -1; }
+  .rp-heading .rp-summary dl { margin-left: -9px; }
+  .rp-heading .rp-summary dl > div { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .rp-heading .rp-summary dl > div:last-child { padding-right: 0; }
+  .rp-heading .rp-summary dd { font-size: 0.75rem; line-height: 1rem; }
+  .rp-heading .rp-summary dt + dd:not(.flex) { font-size: 0.875rem; line-height: 1.25rem; }
+}
+
+/* P7 "What's left", as in the Figma Make prototype: a box with a pale yellow header at the top of the narrow column. In one column (the
+   assistant open) it comes first, above Details, so it is not far down the page. */
+@container (min-width: 900px) {
+  .rp-has-left { grid-template-rows: auto 1fr; }
+  .rp-has-left > .rp-left { grid-column: 2; grid-row: 1; }
+  .rp-has-left > .rp-left + div { grid-column: 1; grid-row: 1 / span 2; }
+  .rp-has-left > .rp-left + div + div { grid-column: 2; grid-row: 2; }
+}
+
+/* P8 Table headings and links, as in the Figma Make prototype. Headings are the design system's "caption" text in grey capitals, on
+   white in a record's card too. A link to a record or a document is blue and always underlined, so it does not rely on colour. */
+:root { --link: #1e40af; }
+[data-p8] :is(.rp-list, .rp-card) th { font-size: 0.8125rem; line-height: 1.28125rem; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: #737373; }
+[data-p8] :is(.rp-list, .rp-card) th button { text-transform: inherit; letter-spacing: inherit; }
+[data-p8] .rp-card :is(thead, th) { background: var(--bg-primary); }
+[data-p8] .rp-held thead tr { --row: var(--bg-primary); }
+[data-p8] .rp-link { color: var(--link); text-decoration-line: underline; text-underline-offset: 2px; }
+
+/* P9 Text weight as in the Figma Make prototype. The first link of a row in a record's card is medium, as it already is on the lists. On
+   the Opportunities list a row is bold until the opportunity has been opened, then regular on light grey; badges and "+1 more"
+   keep their own weight. The lines are Make's neutral 300. The grey of an opened row is softer than Make's (#ededed, #d4d4d4 when pointed at), as José asked: the page's
+   own background made 2% darker, 4% when pointed at, so it shows on white and on the Figma theme's off-white alike. */
+[data-p9] .rp-card td:first-child .rp-link { font-weight: 500; }
+[data-p9] tr[data-testid='opp-unopened'] :is(td, td :not(.rp-badge, .rp-badge *, .rp-more, .rp-more *)) { font-weight: 700; }
+[data-p9] tr[data-testid='opp-opened'] :is(td, td :not(.rp-badge, .rp-badge *)) { font-weight: 400; }
+[data-p9] .rp-more { font-weight: 400; }
+[data-p9] .rp-list tr[data-testid^='opp-'] td { border-bottom-color: #d4d4d4; }
+[data-p9] .rp-list tr[data-testid='opp-opened'] { --row: color-mix(in srgb, var(--bg-primary), #000 2%); }
+[data-p9] .rp-list tr[data-testid='opp-opened']:hover { --row: color-mix(in srgb, var(--bg-primary), #000 4%); }
+[data-p9] .rp-list tr[data-testid^='opp-']:has(td:first-child :is(input:checked, [data-state='checked'])) { --row: #f5f5f5; }
+[data-p9] .rp-list tr[data-testid^='opp-'], [data-p9] .rp-list tr[data-testid^='opp-'] td { background: var(--row); }
+
+/* C29 Control sizes as in the Figma design system: 32px is the default and 28px the small size, used inside cards and table rows.
+   Both have 14px text and 10px at the sides. The platform's default is 40px, and its small button is 32px with 12px text. The
+   selectors name the platform's own size classes, so a control that sets its own height keeps it. */
+.inline-flex.rounded-md.font-medium.h-10.px-4 { height: 2rem; padding-left: 0.625rem; padding-right: 0.625rem; }
+button.inline-flex.rounded-md:is(.h-8, .h-7).text-xs { font-size: 0.875rem; line-height: 1.25rem; }
+button.inline-flex.rounded-md:is(.h-8, .h-7).px-3 { padding-left: 0.625rem; padding-right: 0.625rem; }
+input.h-10, [role='combobox'].h-10, .flex.w-full.rounded-md.border.h-10, .relative.flex.w-full.items-center.h-10 { height: 2rem; }
+.flex.w-full.rounded-md.border.min-h-10 { min-height: 2rem; }
+:is(input, [role='combobox'], .flex.w-full.rounded-md.border):is(.h-10, .min-h-10).px-3 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+:is(input, [role='combobox'], .flex.w-full.rounded-md.border):is(.h-10, .min-h-10).px-3:not([class*='pl-'], .rp-search) { padding-left: 0.625rem; padding-right: 0.625rem; }
+
+/* C27 The look proposed for the design system's Badge, Figma Make's value for value: outline (a role), warning and info (P10, a policy).
+   The outline badge's fill is the page's own. */
+.rp-badge { border-color: #e5e5e5; background: var(--bg-primary); color: #231f20; white-space: nowrap; }
+.rp-badge-warning { border-color: #fbbf24; background: #fffbeb; color: #78350f; }
+.rp-badge-info { border-color: #93c5fd; background: #eff6ff; color: #1e40af; }
+
+/* Review menu only, not a proposal: the outline that shows for a moment where a proposal is. */
+.rp-spot { position: fixed; z-index: 40; border: 2px solid var(--link); border-radius: 0.75rem; background: rgb(30 64 175 / 0.06); pointer-events: none; animation: rp-spot 2500ms ease-in-out forwards; }
+@keyframes rp-spot { 0% { opacity: 0; } 10%, 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* P12 The line between New and the AI button: Make's border grey. */
+.rp-divide { background: #e5e5e5; }
+
+/* The strip about the prototype, above the app. */
+.rp-about { background: #dbeafe; color: #1e3a8a; border-bottom: 1px solid #93c5fd; }
+.rp-about button { color: inherit; }
+.rp-about button:hover, .rp-about button[data-state='open'] { background: #bfdbfe; }

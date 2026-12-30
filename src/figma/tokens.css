@@ -1,0 +1,34 @@
+/* CSS variables from the Figma "Coventry - Design System (shadcn)" file (shadcn colors, radii, font).
+   Loaded last, only in `THEME=figma` builds. Each value names the Figma variable it came from. */
+:root {
+  --color-primary: 141 198 63;            /* general/primary #8dc63f (unchanged) */
+  --color-primary-foreground: #231f20;    /* general/primary foreground */
+  --color-secondary: 245 245 245;         /* general/secondary #f5f5f5 (was a dark grey) */
+  --color-secondary-foreground: #404040;  /* general/secondary foreground */
+  --color-secondary-on-surface: #404040;
+  --color-danger: #dc2626;                /* general/destructive */
+
+  --bg-primary: #fafafa;                  /* general/background, general/card */
+  --bg-secondary: #f5f5f5;                /* general/muted */
+  --bg-muted: #f5f5f5;
+  --text-primary: #231f20;                /* general/foreground */
+  --text-secondary: #737373;              /* general/muted foreground */
+  --border-primary: #e5e5e5;              /* general/border, general/input */
+  --border-divider: #e5e5e5;
+  --icon-secondary: #737373;
+
+  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px; --radius-xl: 14px;
+  --font-sans: 'Geist', 'GT America', 'Inter', system-ui, sans-serif;
+}
+body { color: #231f20; }
+
+/* The prototype's own overrides.css paints a few literal colours; restate them in Figma values. */
+.rp-card td:first-child, .rp-float td:last-child { background: #fafafa; }
+.rp-card th:first-child, .rp-float th:last-child { background: #fafafa; }
+:root { --line-strong: #d4d4d4; }
+.rp-held thead tr { --row: #fafafa; }
+.rp-held tbody tr:hover { --row: #f5f5f5; }
+.rp-card tr:hover td:first-child, .rp-float tr:hover td:last-child { background: #f5f5f5; }
+.rp-card .border-dashed p, .rp-label,
+.rp-form label.text-sm.font-medium, .rp-form span.text-sm.font-medium.text-gray-700 { color: #737373; }
+.rp-grouped tbody tr[data-testid='group-start']:not(:first-child) td { border-top-color: #d4d4d4; }
