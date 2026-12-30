@@ -2067,6 +2067,7 @@ function App() {
           <h1 className="truncate text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>{APPS.find((a) => a.id === app)!.label}</h1>
           {/* P12 New is in the top bar on lists and records alike, as in the Figma Make prototype; not while one is being created. */}
           {id !== 'new' && <Button className="ml-auto" onClick={() => { location.hash = `#/${app}/new`; }}><Plus className="mr-1.5 h-4 w-4" />New {ONE_OF[app]}</Button>}
+          {id !== 'new' && <div role="separator" aria-orientation="vertical" className="rp-divide h-6 w-px shrink-0" />}
           <Tooltip label={chatOpen ? 'Hide AI Assistant' : 'AI Assistant'}>
             <IconButton variant="outline" aria-label={chatOpen ? 'Hide AI Assistant' : 'Open AI Assistant'} className={`h-8 w-8 shrink-0 rounded-full ${id === 'new' ? 'ml-auto' : ''}`} onClick={() => setChatOpen(!chatOpen)}>
               <AssistantMark className="h-4 w-4" />
